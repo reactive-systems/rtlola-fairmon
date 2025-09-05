@@ -1,0 +1,162 @@
+use std::{collections::VecDeque, time::SystemTime};
+
+use humantime::{Rfc3339Timestamp, format_rfc3339, parse_rfc3339_weak};
+use rtlola_interpreter::time::AbsoluteRfc;
+use rtlola_interpreter_macros::ValueFactory;
+use rtlola_io_plugins::inputs::EventSource;
+use serde::Deserialize;
+use serde_json::json;
+
+#[derive(ValueFactory, Deserialize, Debug, Clone)]
+pub struct DSARecord {
+    id: u64,
+    created_at: String,
+}
+
+#[derive(Debug)]
+pub enum DSAError {
+    Call(reqwest::Error),
+    Conversion(reqwest::Error),
+    TimeConversion(humantime::TimestampError),
+}
+
+impl std::fmt::Display for DSAError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        todo!()
+    }
+}
+
+impl std::error::Error for DSAError {}
+
+#[derive(Deserialize, Debug)]
+struct DSAHit {
+    _source: DSARecord,
+}
+
+#[derive(Deserialize, Debug)]
+struct DSAHits {
+    max_score: f64,
+    hits: Vec<DSAHit>,
+}
+#[derive(Deserialize, Debug)]
+struct DSAResponse {
+    took: usize,
+    timed_out: bool,
+    num_reduce_phases: usize,
+    hits: DSAHits,
+}
+
+const URL: &'static str = "https://transparency.dsa.ec.europa.eu/api/v1/research/search";
+impl DSAEventSource {
+    fn new_call(&mut self) -> Result<(), DSAError> {
+        let request = json!({
+            "from": dbg!(self.page_id),
+            "size": 10,
+            "query": {
+                "bool": {
+                    "must": [
+                        {
+                            "term": {
+                                "automated_decision": "AUTOMATED_DECISION_FULLY"
+                            }
+                        }
+                    ],
+                    "filter": [
+                        {
+                            "range": {
+                                "created_at": {
+                                    "gte": "2025-08-25T23",
+                                    "lte": "2025-08-26T05"
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        });
+        self.page_id += 1;
+        let respone = reqwest::blocking::Client::new()
+            .post(URL)
+            .bearer_auth(
+                "Bearer 336|dsa_transparencyQ5hpLmgfaZaYtbHBCYu5dYkNKj6fIQfAjnYgVDiUc1320e52",
+            )
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .json(&request)
+            .send()
+            .map_err(|e| DSAError::Call(e))?;
+        // dbg!(respone.text());
+        let data: DSAResponse = respone.json().map_err(|e| DSAError::Conversion(e))?;
+        let new_buffer = data
+            .hits
+            .hits
+            .into_iter()
+            .map(|r| r._source)
+            .map(|r| {
+                parse_rfc3339_weak(&r.created_at)
+                    .map(|ts| (format_rfc3339(ts), r))
+                    .map_err(|e| DSAError::TimeConversion(e))
+            })
+            .collect::<Result<_, _>>()?;
+        self.buffer = dbg!(new_buffer);
+        // current_ts: format_rfc3339(from),
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct DSAEventSource {
+    from: SystemTime,
+    to: SystemTime,
+    page_id: usize,
+    buffer: VecDeque<(Rfc3339Timestamp, DSARecord)>,
+}
+
+impl DSAEventSource {
+    pub fn new(from: SystemTime, to: SystemTime) -> Self {
+        DSAEventSource {
+            from: from.clone(),
+            to,
+            page_id: 0,
+            buffer: VecDeque::new(),
+        }
+    }
+}
+
+impl EventSource<AbsoluteRfc> for DSAEventSource {
+    type Record = DSARecord;
+
+    type Error = DSAError;
+
+    fn init_data(
+        &self,
+    ) -> Result<
+        <<Self::Record as rtlola_interpreter::input::AssociatedEventFactory>::Factory as rtlola_interpreter::input::EventFactory>::CreationData,
+        Self::Error,
+    >{
+        Ok(())
+    }
+
+    fn next_event(
+        &mut self,
+    ) -> Result<
+        Option<(
+            Self::Record,
+            <AbsoluteRfc as rtlola_interpreter::time::TimeRepresentation>::InnerTime,
+        )>,
+        Self::Error,
+    > {
+        // Check if there are still values in the buffer
+        if let Some((ts, r)) = self.buffer.pop_front() {
+            Ok(Some((r, ts)))
+        } else {
+            // make new api call and update buffer
+            self.new_call()?;
+            if let Some((ts, r)) = self.buffer.pop_front() {
+                Ok(Some((r, ts)))
+            } else {
+                Ok(None)
+            }
+        }
+    }
+}

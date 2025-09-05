@@ -1,0 +1,4 @@
+input id: UInt64
+
+#[verbosity="public"]
+output test := id
