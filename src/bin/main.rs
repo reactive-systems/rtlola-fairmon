@@ -56,11 +56,14 @@ enum Commands {
     /// Call the DSA Api
     Api {
         /// Call the Api starting with this timestamp
-        #[clap(long)]
+        #[clap(long, short)]
         from: String,
         /// Call the Api ending this timestamp
-        #[clap(long)]
+        #[clap(long, short)]
         to: String,
+        #[clap(long, short)]
+        /// Key to the research Api
+        key: String,
     },
 }
 
@@ -106,6 +109,7 @@ impl From<CliOutput> for Output {
             output_file,
         } = value;
         match (stdout, stderr, output_file) {
+            (false, false, None) => Output::Stdout,
             (true, false, None) => Output::Stdout,
             (false, true, None) => Output::Stderr,
             (false, false, Some(path)) => Output::File { path },
@@ -193,7 +197,7 @@ fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
-        Commands::Api { from, to } => {
+        Commands::Api { from, to, key } => {
             let from = parse_rfc3339_weak(&from)
                 .map_err(|e| anyhow!("Could not parse from timestamp: {e}"))?;
 
