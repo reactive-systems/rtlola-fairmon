@@ -11,6 +11,8 @@ use serde_json::json;
 pub struct DSARecord {
     id: u64,
     created_at: String,
+    content_language: String,
+    automated_decision: String
 }
 
 #[derive(Debug)]
@@ -22,7 +24,11 @@ pub enum DSAError {
 
 impl std::fmt::Display for DSAError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        todo!()
+        match self {
+            DSAError::Call(err) => write!(f, "Call error: {}", err),
+            DSAError::Conversion(err) => write!(f, "Conversion error: {:?}", err),
+            DSAError::TimeConversion(err) => write!(f, "Time conversion error: {}", err),
+        }
     }
 }
 
@@ -35,7 +41,7 @@ struct DSAHit {
 
 #[derive(Deserialize, Debug)]
 struct DSAHits {
-    max_score: f64,
+    //max_score: f64,
     hits: Vec<DSAHit>,
 }
 #[derive(Deserialize, Debug)]
@@ -49,15 +55,18 @@ struct DSAResponse {
 const URL: &'static str = "https://transparency.dsa.ec.europa.eu/api/v1/research/search";
 impl DSAEventSource {
     fn new_call(&mut self) -> Result<(), DSAError> {
+        let from_str = format_rfc3339(self.from).to_string();
+        let to_str = format_rfc3339(self.to).to_string();
+
         let request = json!({
             "from": dbg!(self.page_id),
-            "size": 10,
+            "size": dbg!(self.pagesize),
             "query": {
                 "bool": {
                     "must": [
                         {
-                            "term": {
-                                "automated_decision": "AUTOMATED_DECISION_FULLY"
+                            "exists": {
+                                "field": "content_language"
                             }
                         }
                     ],
@@ -65,27 +74,29 @@ impl DSAEventSource {
                         {
                             "range": {
                                 "created_at": {
-                                    "gte": "2025-08-25T23",
-                                    "lte": "2025-08-26T05"
+                                    "gte": from_str,
+                                    "lte": to_str,
                                 }
                             }
                         }
                     ]
                 }
-            }
+            },
+            "sort": [
+                {"created_at": "asc" },
+                { "_id": "asc" }
+            ],
         });
         self.page_id += 1;
         let respone = reqwest::blocking::Client::new()
             .post(URL)
-            .bearer_auth(
-                "Bearer 336|dsa_transparencyQ5hpLmgfaZaYtbHBCYu5dYkNKj6fIQfAjnYgVDiUc1320e52",
-            )
+            .bearer_auth(self.key.clone())
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
             .json(&request)
             .send()
             .map_err(|e| DSAError::Call(e))?;
-        // dbg!(respone.text());
+        //dbg!(respone.text());
         let data: DSAResponse = respone.json().map_err(|e| DSAError::Conversion(e))?;
         let new_buffer = data
             .hits
@@ -108,16 +119,20 @@ impl DSAEventSource {
 pub struct DSAEventSource {
     from: SystemTime,
     to: SystemTime,
+    key: String,
     page_id: usize,
+    pagesize: usize,
     buffer: VecDeque<(Rfc3339Timestamp, DSARecord)>,
 }
 
 impl DSAEventSource {
-    pub fn new(from: SystemTime, to: SystemTime) -> Self {
+    pub fn new(from: SystemTime, to: SystemTime, key: String, pagesize: usize) -> Self {
         DSAEventSource {
-            from: from.clone(),
+            from,
             to,
+            key,
             page_id: 0,
+            pagesize,
             buffer: VecDeque::new(),
         }
     }
