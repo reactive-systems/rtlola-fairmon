@@ -67,6 +67,9 @@ enum Commands {
         /// Size of each return page
         #[arg(long, default_value_t = 100)]
         pagesize: usize,
+        /// Type of analysis to be executed
+        #[clap(long, short)]
+        analysis: String,
     },
 }
 
@@ -200,13 +203,13 @@ fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
-        Commands::Api { from, to, key, pagesize } => {
+        Commands::Api { from, to, key, pagesize, analysis } => {
             let from = parse_rfc3339_weak(&from)
                 .map_err(|e| anyhow!("Could not parse from timestamp: {e}"))?;
 
             let to = parse_rfc3339_weak(&to)
                 .map_err(|e| anyhow!("Could not parse to timestamp: {e}"))?;
-            let mut event_source = DSAEventSource::new(from, to, key, pagesize);
+            let mut event_source = DSAEventSource::new(from, to, key, pagesize, analysis);
             let mut monitor = ConfigBuilder::new()
                 .spec_file(spec)
                 .offline::<AbsoluteRfc>()

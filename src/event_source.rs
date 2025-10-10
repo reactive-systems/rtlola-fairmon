@@ -4,15 +4,15 @@ use humantime::{Rfc3339Timestamp, format_rfc3339, parse_rfc3339_weak};
 use rtlola_interpreter::time::AbsoluteRfc;
 use rtlola_interpreter_macros::ValueFactory;
 use rtlola_io_plugins::inputs::EventSource;
-use serde::Deserialize;
+use serde::{Serialize, Deserialize};
 use serde_json::json;
 
-#[derive(ValueFactory, Deserialize, Debug, Clone)]
+#[derive(ValueFactory, Serialize, Deserialize, Debug, Clone)]
 pub struct DSARecord {
     id: u64,
     created_at: String,
-    content_language: String,
-    automated_decision: String
+    content_language: Option<String>,
+    automated_decision: Option<String>
 }
 
 #[derive(Debug)]
@@ -105,8 +105,14 @@ impl DSAEventSource {
             .map(|r| r._source)
             .map(|r| {
                 parse_rfc3339_weak(&r.created_at)
-                    .map(|ts| (format_rfc3339(ts), r))
                     .map_err(|e| DSAError::TimeConversion(e))
+                    .map(|ts| {
+                        // 2. Apply analysis-dependent record shaping
+                        let record = self.make_record(r);
+
+                        // 3. Pair timestamp + record for buffer
+                        (format_rfc3339(ts), record)
+                    })
             })
             .collect::<Result<_, _>>()?;
         self.buffer = dbg!(new_buffer);
@@ -122,21 +128,56 @@ pub struct DSAEventSource {
     key: String,
     page_id: usize,
     pagesize: usize,
+    analysis: String,
     buffer: VecDeque<(Rfc3339Timestamp, DSARecord)>,
 }
 
 impl DSAEventSource {
-    pub fn new(from: SystemTime, to: SystemTime, key: String, pagesize: usize) -> Self {
+    pub fn new(from: SystemTime, to: SystemTime, key: String, pagesize: usize, analysis: String) -> Self {
         DSAEventSource {
             from,
             to,
             key,
             page_id: 0,
             pagesize,
+            analysis,
             buffer: VecDeque::new(),
         }
     }
 }
+
+impl DSAEventSource {
+    fn make_record(&self, src: DSARecord) -> DSARecord {
+        let DSARecord {
+            id,
+            created_at,
+            content_language,
+            automated_decision,
+        } = src;
+
+        match self.analysis.as_str() {
+            "language" => DSARecord {
+                id,
+                created_at,
+                content_language,
+                automated_decision: None,
+            },
+            "decision" => DSARecord {
+                id,
+                created_at,
+                content_language: None,
+                automated_decision,
+            },
+            _ => DSARecord {
+                id,
+                created_at,
+                content_language,
+                automated_decision,
+            },
+        }
+    }
+}
+
 
 impl EventSource<AbsoluteRfc> for DSAEventSource {
     type Record = DSARecord;
