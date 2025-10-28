@@ -58,18 +58,22 @@ impl DSAEventSource {
         let from_str = format_rfc3339(self.from).to_string();
         let to_str = format_rfc3339(self.to).to_string();
 
+
+        let must_clause = match self.analysis.as_str() {
+            "language" => json!([{ "exists": { "field": "content_language" } }]),
+            "decision" => json!([{ "exists": { "field": "automated_decision" } }]),
+            _ => json!([
+                { "exists": { "field": "content_language" } },
+                { "exists": { "field": "automated_decision" } }
+            ]),
+        };
+
         let request = json!({
-            "from": dbg!(self.page_id),
-            "size": dbg!(self.pagesize),
+            "from": self.page_id,
+            "size": self.pagesize,
             "query": {
                 "bool": {
-                    "must": [
-                        {
-                            "exists": {
-                                "field": "content_language"
-                            }
-                        }
-                    ],
+                    "must": must_clause,
                     "filter": [
                         {
                             "range": {
@@ -83,9 +87,9 @@ impl DSAEventSource {
                 }
             },
             "sort": [
-                {"created_at": "asc" },
+                { "created_at": "asc" },
                 { "_id": "asc" }
-            ],
+            ]
         });
         self.page_id += 1;
         let respone = reqwest::blocking::Client::new()

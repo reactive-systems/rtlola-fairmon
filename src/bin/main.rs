@@ -68,7 +68,7 @@ enum Commands {
         #[arg(long, default_value_t = 100)]
         pagesize: usize,
         /// Type of analysis to be executed
-        #[clap(long, short)]
+        #[arg(long, default_value = "full")]
         analysis: String,
     },
 }
