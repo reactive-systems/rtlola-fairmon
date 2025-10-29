@@ -55,10 +55,11 @@ struct DSAResponse {
 const URL: &'static str = "https://transparency.dsa.ec.europa.eu/api/v1/research/search";
 impl DSAEventSource {
     fn new_call(&mut self) -> Result<(), DSAError> {
+        // Converts time to rfc format
         let from_str = format_rfc3339(self.from).to_string();
         let to_str = format_rfc3339(self.to).to_string();
 
-
+        // Building the must clause for the API request
         let must_clause = match self.analysis.as_str() {
             "language" => json!([{ "exists": { "field": "content_language" } }]),
             "decision" => json!([{ "exists": { "field": "automated_decision" } }]),
@@ -68,6 +69,7 @@ impl DSAEventSource {
             ]),
         };
 
+        // API request
         let request = json!({
             "from": self.page_id,
             "size": self.pagesize,
@@ -91,7 +93,11 @@ impl DSAEventSource {
                 { "_id": "asc" }
             ]
         });
+
+        // Page counter
         self.page_id += 1;
+
+        // Perform the query
         let respone = reqwest::blocking::Client::new()
             .post(URL)
             .bearer_auth(self.key.clone())
@@ -102,6 +108,8 @@ impl DSAEventSource {
             .map_err(|e| DSAError::Call(e))?;
         //dbg!(respone.text());
         let data: DSAResponse = respone.json().map_err(|e| DSAError::Conversion(e))?;
+
+        // Convert hits and store in buffer
         let new_buffer = data
             .hits
             .hits
@@ -111,10 +119,7 @@ impl DSAEventSource {
                 parse_rfc3339_weak(&r.created_at)
                     .map_err(|e| DSAError::TimeConversion(e))
                     .map(|ts| {
-                        // 2. Apply analysis-dependent record shaping
                         let record = self.make_record(r);
-
-                        // 3. Pair timestamp + record for buffer
                         (format_rfc3339(ts), record)
                     })
             })
