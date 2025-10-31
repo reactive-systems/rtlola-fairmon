@@ -1,6 +1,7 @@
 use anyhow::anyhow;
 use humantime::parse_rfc3339_weak;
 use rtlola_dsa::event_source::{DSAEventSource, DSARecord};
+use rtlola_dsa::analysis::AnalysisType;
 use rtlola_interpreter::{
     ConfigBuilder,
     monitor::TotalIncremental,
@@ -24,6 +25,7 @@ use rtlola_io_plugins::{
         csv_plugin::{CsvVerbosity, CsvVerdictSink},
     },
 };
+
 
 #[derive(Parser)]
 struct CliArgs {
@@ -67,9 +69,9 @@ enum Commands {
         /// Size of each return page
         #[arg(long, default_value_t = 100)]
         pagesize: usize,
-        /// Type of analysis to be executed
-        #[arg(long, default_value = "full")]
-        analysis: String,
+        /// Types of analysis to execute (can be specified multiple times)
+        #[arg(long, value_enum, num_args = 1.., default_values_t = [AnalysisType::Full])]
+        analysis: Vec<AnalysisType>,
     },
 }
 

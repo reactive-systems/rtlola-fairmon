@@ -6,6 +6,7 @@ use rtlola_interpreter_macros::ValueFactory;
 use rtlola_io_plugins::inputs::EventSource;
 use serde::{Serialize, Deserialize};
 use serde_json::json;
+use crate::analysis::AnalysisType;
 
 #[derive(ValueFactory, Serialize, Deserialize, Debug, Clone)]
 pub struct DSARecord {
@@ -54,20 +55,33 @@ struct DSAResponse {
 
 const URL: &'static str = "https://transparency.dsa.ec.europa.eu/api/v1/research/search";
 impl DSAEventSource {
+
+    fn build_must_clause(&self) -> serde_json::Value {
+        use serde_json::json;
+
+        // Collect unique "exists" clauses for all selected analyses
+        let mut must_clauses = Vec::new();
+
+        for a in &self.analysis {
+            match a {
+                AnalysisType::Language => must_clauses.push(json!({ "exists": { "field": "content_language" } })),
+                AnalysisType::Decision => must_clauses.push(json!({ "exists": { "field": "automated_decision" } })),
+                AnalysisType::German => must_clauses.push(json!({ "term": { "content_language": "DE" } })),
+                AnalysisType::Full => {
+                    must_clauses.push(json!({ "exists": { "field": "content_language" } }));
+                    must_clauses.push(json!({ "exists": { "field": "automated_decision" } }));
+                }
+            }
+        }
+
+        json!(must_clauses)
+    }
+
     fn new_call(&mut self) -> Result<(), DSAError> {
         // Converts time to rfc format
         let from_str = format_rfc3339(self.from).to_string();
         let to_str = format_rfc3339(self.to).to_string();
-
-        // Building the must clause for the API request
-        let must_clause = match self.analysis.as_str() {
-            "language" => json!([{ "exists": { "field": "content_language" } }]),
-            "decision" => json!([{ "exists": { "field": "automated_decision" } }]),
-            _ => json!([
-                { "exists": { "field": "content_language" } },
-                { "exists": { "field": "automated_decision" } }
-            ]),
-        };
+        let must_clause = self.build_must_clause();
 
         // API request
         let request = json!({
@@ -119,8 +133,7 @@ impl DSAEventSource {
                 parse_rfc3339_weak(&r.created_at)
                     .map_err(|e| DSAError::TimeConversion(e))
                     .map(|ts| {
-                        let record = self.make_record(r);
-                        (format_rfc3339(ts), record)
+                        (format_rfc3339(ts), r)
                     })
             })
             .collect::<Result<_, _>>()?;
@@ -137,12 +150,12 @@ pub struct DSAEventSource {
     key: String,
     page_id: usize,
     pagesize: usize,
-    analysis: String,
+    analysis: Vec<AnalysisType>,
     buffer: VecDeque<(Rfc3339Timestamp, DSARecord)>,
 }
 
 impl DSAEventSource {
-    pub fn new(from: SystemTime, to: SystemTime, key: String, pagesize: usize, analysis: String) -> Self {
+    pub fn new(from: SystemTime, to: SystemTime, key: String, pagesize: usize, analysis: Vec<AnalysisType>) -> Self {
         DSAEventSource {
             from,
             to,
@@ -154,39 +167,6 @@ impl DSAEventSource {
         }
     }
 }
-
-impl DSAEventSource {
-    fn make_record(&self, src: DSARecord) -> DSARecord {
-        let DSARecord {
-            id,
-            created_at,
-            content_language,
-            automated_decision,
-        } = src;
-
-        match self.analysis.as_str() {
-            "language" => DSARecord {
-                id,
-                created_at,
-                content_language,
-                automated_decision: None,
-            },
-            "decision" => DSARecord {
-                id,
-                created_at,
-                content_language: None,
-                automated_decision,
-            },
-            _ => DSARecord {
-                id,
-                created_at,
-                content_language,
-                automated_decision,
-            },
-        }
-    }
-}
-
 
 impl EventSource<AbsoluteRfc> for DSAEventSource {
     type Record = DSARecord;
