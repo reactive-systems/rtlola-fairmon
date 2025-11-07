@@ -70,7 +70,7 @@ enum Commands {
         #[arg(long, default_value_t = 100)]
         pagesize: usize,
         /// Types of analysis to execute (can be specified multiple times)
-        #[arg(long, value_enum, num_args = 1.., default_values_t = [AnalysisType::Full])]
+        #[arg(long, num_args = 1.., value_parser = rtlola_dsa::analysis::AnalysisParser, default_values_t = [AnalysisType::Full])]
         analysis: Vec<AnalysisType>,
     },
 }

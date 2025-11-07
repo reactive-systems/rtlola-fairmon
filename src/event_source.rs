@@ -57,24 +57,7 @@ const URL: &'static str = "https://transparency.dsa.ec.europa.eu/api/v1/research
 impl DSAEventSource {
 
     fn build_must_clause(&self) -> serde_json::Value {
-        use serde_json::json;
-
-        // Collect unique "exists" clauses for all selected analyses
-        let mut must_clauses = Vec::new();
-
-        for a in &self.analysis {
-            match a {
-                AnalysisType::Language => must_clauses.push(json!({ "exists": { "field": "content_language" } })),
-                AnalysisType::Decision => must_clauses.push(json!({ "exists": { "field": "automated_decision" } })),
-                AnalysisType::German => must_clauses.push(json!({ "term": { "content_language": "DE" } })),
-                AnalysisType::Full => {
-                    must_clauses.push(json!({ "exists": { "field": "content_language" } }));
-                    must_clauses.push(json!({ "exists": { "field": "automated_decision" } }));
-                }
-            }
-        }
-
-        json!(must_clauses)
+        AnalysisType::build_combined_clause(&self.analysis)
     }
 
     fn new_call(&mut self) -> Result<(), DSAError> {
