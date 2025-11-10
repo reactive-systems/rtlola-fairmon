@@ -12,8 +12,8 @@ use crate::analysis::AnalysisType;
 pub struct DSARecord {
     id: u64,
     created_at: String,
-    content_language: Option<String>,
-    automated_decision: Option<String>
+    content_language: String,
+    automated_decision: String
 }
 
 #[derive(Debug)]
@@ -68,7 +68,7 @@ impl DSAEventSource {
 
         // API request
         let request = json!({
-            "from": self.page_id,
+            "from": self.page_id * self.pagesize,
             "size": self.pagesize,
             "query": {
                 "bool": {

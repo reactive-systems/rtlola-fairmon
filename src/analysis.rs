@@ -6,7 +6,7 @@ use std::fmt;
 /// Type of analysis that can be executed.
 #[derive(Debug, Clone)]
 pub enum AnalysisType {
-    Language(String),
+    Language(Vec<String>),
     Decision,
     Full,
 }
@@ -24,15 +24,22 @@ impl clap::builder::TypedValueParser for AnalysisParser {
         value: &OsStr,
     ) -> Result<Self::Value, clap::Error> {
         let s = value.to_string_lossy();
-
-        let mut parts = s.split(&[' ', '='][..]);
+        let mut parts = s.split_whitespace();
         let kind = parts.next().unwrap_or_default().to_lowercase();
-        let arg = parts.next().map(|s| s.to_string());
 
-        match (kind.as_str(), arg) {
-            ("language", Some(lang)) => Ok(AnalysisType::Language(lang)),
-            ("decision", _) => Ok(AnalysisType::Decision),
-            ("full", _) => Ok(AnalysisType::Full),
+        match kind.as_str() {
+            "language" => {
+                let langs: Vec<String> = parts.map(|s| s.to_uppercase()).collect();
+                if langs.is_empty() {
+                    return Err(clap::Error::raw(
+                        clap::error::ErrorKind::InvalidValue,
+                        "Expected one or more language codes after 'language'",
+                    ));
+                }
+                Ok(AnalysisType::Language(langs))
+            }
+            "decision" => Ok(AnalysisType::Decision),
+            "full" => Ok(AnalysisType::Full),
             _ => Err(clap::Error::raw(
                 clap::error::ErrorKind::InvalidValue,
                 format!("Invalid analysis format: {}", s),
@@ -44,10 +51,13 @@ impl clap::builder::TypedValueParser for AnalysisParser {
 impl AnalysisType {
     pub fn must_clause(&self) -> serde_json::Value {
         match self {
-            AnalysisType::Language(lang) => json!([
-                { "exists": { "field": "content_language" } },
-                { "term": { "content_language": lang } }
-            ]),
+            AnalysisType::Language(langs) => {
+                let langs_json: Vec<_> = langs.iter().collect();
+                json!([
+                    { "exists": { "field": "content_language" } },
+                    { "terms": { "content_language": langs_json } }
+                ])
+            }
             AnalysisType::Decision => json!([{ "exists": { "field": "automated_decision" } }]),
             AnalysisType::Full => json!([
                 { "exists": { "field": "content_language" } },
@@ -69,7 +79,7 @@ impl AnalysisType {
 impl fmt::Display for AnalysisType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            AnalysisType::Language(lang) => write!(f, "language={}", lang),
+            AnalysisType::Language(langs) => write!(f, "language={}", langs.join(",")),
             AnalysisType::Decision => write!(f, "decision"),
             AnalysisType::Full => write!(f, "full"),
         }
