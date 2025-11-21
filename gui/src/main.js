@@ -1,0 +1,189 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { open } from '@tauri-apps/plugin-dialog';
+import Plotly from "plotly.js-dist";
+import "bootstrap/dist/css/bootstrap.min.css";
+import "bootstrap";
+
+let plot_config;
+let parameterized_mapping;
+
+function init_plots(config) {
+  plot_config = config;
+  let plots_div = document.getElementById("plots");
+  plots_div.innerHTML = "";
+  parameterized_mapping = [];
+
+  let i = 0;
+  for (let plot of config.plots) {
+    let plotDiv = document.createElement("div");
+    plotDiv.id = "plot-" + i;
+    plotDiv.classList.add("plot");
+    plots_div.appendChild(plotDiv);
+
+    let traces = [];
+    parameterized_mapping.push(new Map());
+
+    if (plot.mode.type == "Unparameterized") {
+      for (let line of plot.mode.lines) {
+        traces.push({
+          x: [],
+          y: [],
+          mode: "points+line",
+          name: line.name,
+        });
+      }
+    } else if (plot.mode.type == "Parameterized") {
+      // do nothing
+    } else {
+      console.log("unsupported plot type");
+    }
+
+    const layout = {
+      title: { text: plot.name },
+      // xaxis: { title: { text: "Time" }},
+      // yaxis: { title: { text: plot.name }},
+      autosize: true,
+      showlegend: true,
+      margin: { l: 30, r: 20, t: 45, b: 25 },
+    };
+
+    Plotly.newPlot(plotDiv.id, traces, layout);
+    i += 1;
+  }
+}
+
+function get_retain(plot_id) {
+  if (plot_config.plots[plot_id].retention_strategy.type === "None") {
+    return null;
+  } else if (plot_config.plots[plot_id].retention_strategy.type === "Values") {
+    return plot_config.plots[plot_id].retention_strategy.values;
+  } else if (
+    plot_config.plots[plot_id].retention_strategy.type === "Duration"
+  ) {
+    let duration = plot_config.plots[plot_id].retention_strategy.duration;
+    let remove = 0;
+    for (let old_ts of plot_div.data[series_id].x) {
+      if (old_ts < ts - duration) {
+        remove += 1;
+      } else {
+        break;
+      }
+    }
+    return plot_div.data[series_id].x.length + 1 - remove;
+  } else {
+    console.log("unsupported retention strategy");
+  }
+}
+
+function update_unparameterized(plot_id, series_id, value, ts) {
+  let plot_divs = document.getElementById("plots");
+  let plot_div = plot_divs.children[plot_id];
+  let retain = get_retain(plot_id);
+  console.log(retain);
+  Plotly.extendTraces(
+    plot_div.id,
+    { x: [[ts]], y: [[value]] },
+    [series_id],
+    retain
+  );
+}
+
+function update_parameterized(plot_id, instance, value, ts) {
+  let plot_divs = document.getElementById("plots");
+  let plot_div = plot_divs.children[plot_id];
+  let retain = get_retain(plot_id);
+  if (!parameterized_mapping[plot_id].has(instance)) {
+    let new_id = plot_div.data.length;
+    parameterized_mapping[plot_id].set(instance, new_id);
+    Plotly.addTraces(plot_div, {
+      x: [],
+      y: [],
+      mode: "points+line",
+      name: instance.toString(),
+    });
+  }
+  console.log("here", parameterized_mapping[plot_id]);
+  Plotly.extendTraces(
+    plot_div,
+    { x: [[ts]], y: [[value]] },
+    [parameterized_mapping[plot_id].get(instance)],
+    retain
+  );
+}
+
+listen("init_plots", ({ payload }) => {
+  init_plots(payload);
+});
+
+listen("vis_update", ({ payload }) => {
+  for (let update of payload.updates) {
+    if (update.type === "UnparamValue") {
+      let plot_id = update.plot_id;
+      let series_id = update.line_id;
+      let value = update.value;
+      update_unparameterized(plot_id, series_id, value, payload.ts);
+    } else if (update.type === "ParamValue") {
+      let plot_id = update.plot_id;
+      let instance = update.param_str;
+      let value = update.value;
+      update_parameterized(plot_id, instance, value, payload.ts);
+    } else {
+      console.log("unsupported update kind", update.type);
+    }
+  }
+});
+
+window.addEventListener("resize", () => {
+  document.querySelectorAll(".plot").forEach((div) => {
+    Plotly.Plots.resize(div);
+  });
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  spec_form.style.display = "none";
+  source_form.style.display = "none";
+  invoke("dom_loaded");
+});
+
+let source_btn = document.getElementById("source_btn");
+let source_form = document.getElementById("source_form");
+let spec_btn = document.getElementById("spec_btn");
+let spec_form = document.getElementById("spec_editor_page");
+
+source_btn.addEventListener("click", () => {
+  source_form.style.display =
+    source_form.style.display === "none" ? "block" : "none";
+  spec_form.style.display = "none";
+});
+
+spec_btn.addEventListener("click", () => {
+  spec_form.style.display =
+    spec_form.style.display === "none" ? "block" : "none";
+  source_form.style.display = "none";
+});
+
+let start_btn = document.getElementById("start_monitor_btn");
+start_btn.addEventListener("click", () => {
+  spec_form.style.display = "none";
+  source_form.style.display = "none";
+});
+
+let stop_btn = document.getElementById("stop_monitor_btn");
+stop_btn.addEventListener("click", () => {
+  spec_form.style.display = "none";
+  source_form.style.display = "none";
+  invoke("stop_monitor_cmd");
+});
+
+
+let select_btn = document.getElementById("csv-file-select");
+select_btn.addEventListener("click", async () => {
+  const filePath = await open({
+    multiple: false,
+    filters: [{ name: 'CSV', extensions: ['csv'] }]
+  })
+  if (filePath) {
+    document.getElementById("csv-file").value = filePath;
+  }
+});

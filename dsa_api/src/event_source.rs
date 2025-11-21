@@ -1,19 +1,21 @@
 use std::{collections::VecDeque, time::SystemTime};
 
-use humantime::{Rfc3339Timestamp, format_rfc3339, parse_rfc3339_weak};
-use rtlola_interpreter::time::AbsoluteRfc;
-use rtlola_interpreter_macros::ValueFactory;
-use rtlola_io_plugins::inputs::EventSource;
-use serde::{Serialize, Deserialize};
-use serde_json::json;
 use crate::analysis::AnalysisType;
+use humantime::{Rfc3339Timestamp, format_rfc3339, parse_rfc3339_weak};
+use rtlola_interpreter_macros::ValueFactory;
+use rtlola_io_plugins::{
+    inputs::{AssociatedEventFactory, EventFactory, EventSource},
+    time::{AbsoluteRfc, TimeRepresentation},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 #[derive(ValueFactory, Serialize, Deserialize, Debug, Clone)]
 pub struct DSARecord {
     id: u64,
     created_at: String,
     content_language: String,
-    automated_decision: String
+    automated_decision: String,
 }
 
 #[derive(Debug)]
@@ -55,7 +57,6 @@ struct DSAResponse {
 
 const URL: &'static str = "https://transparency.dsa.ec.europa.eu/api/v1/research/search";
 impl DSAEventSource {
-
     fn build_must_clause(&self) -> serde_json::Value {
         AnalysisType::build_combined_clause(&self.analysis)
     }
@@ -115,9 +116,7 @@ impl DSAEventSource {
             .map(|r| {
                 parse_rfc3339_weak(&r.created_at)
                     .map_err(|e| DSAError::TimeConversion(e))
-                    .map(|ts| {
-                        (format_rfc3339(ts), r)
-                    })
+                    .map(|ts| (format_rfc3339(ts), r))
             })
             .collect::<Result<_, _>>()?;
         self.buffer = dbg!(new_buffer);
@@ -138,7 +137,13 @@ pub struct DSAEventSource {
 }
 
 impl DSAEventSource {
-    pub fn new(from: SystemTime, to: SystemTime, key: String, pagesize: usize, analysis: Vec<AnalysisType>) -> Self {
+    pub fn new(
+        from: SystemTime,
+        to: SystemTime,
+        key: String,
+        pagesize: usize,
+        analysis: Vec<AnalysisType>,
+    ) -> Self {
         DSAEventSource {
             from,
             to,
@@ -159,29 +164,24 @@ impl EventSource<AbsoluteRfc> for DSAEventSource {
     fn init_data(
         &self,
     ) -> Result<
-        <<Self::Record as rtlola_interpreter::input::AssociatedEventFactory>::Factory as rtlola_interpreter::input::EventFactory>::CreationData,
+        <<Self::Record as AssociatedEventFactory>::Factory as EventFactory>::CreationData,
         Self::Error,
-    >{
+    > {
         Ok(())
     }
 
     fn next_event(
         &mut self,
-    ) -> Result<
-        Option<(
-            Self::Record,
-            <AbsoluteRfc as rtlola_interpreter::time::TimeRepresentation>::InnerTime,
-        )>,
-        Self::Error,
-    > {
+    ) -> Result<Option<(Self::Record, <AbsoluteRfc as TimeRepresentation>::InnerTime)>, Self::Error>
+    {
         // Check if there are still values in the buffer
         if let Some((ts, r)) = self.buffer.pop_front() {
-            Ok(Some((r, ts)))
+            Ok(Some((r, ts.into())))
         } else {
             // make new api call and update buffer
             self.new_call()?;
             if let Some((ts, r)) = self.buffer.pop_front() {
-                Ok(Some((r, ts)))
+                Ok(Some((r, ts.into())))
             } else {
                 Ok(None)
             }

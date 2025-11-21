@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="src/styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tauri App</title>
+    <script type="module" src="src/main.js" defer></script>
+    <script type="module" src="src/rtlola_highlight_rules.js" defer></script>
+    <script type="module" src="src/editor.js" defer></script>
+  </head>
+
+  <body>
+    <div id="topBar">
+      <button id="source_btn" class="btn btn-secondary me-2">
+        Data Source
+      </button>
+      <button id="spec_btn" class="btn btn-secondary me-2">
+        Specification
+      </button>
+      <button id="start_monitor_btn" class="btn btn-primary">Start</button>
+      <button id="stop_monitor_btn" class="btn btn-primary">Stop</button>
+    </div>
+
+    <div id="source_form" class="popup_page">
+      <ul class="nav nav-tabs" id="configTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button
+            class="nav-link active"
+            id="tab1-tab"
+            data-bs-toggle="tab"
+            data-bs-target="#tab1"
+            type="button"
+            role="tab"
+          >
+            AI API
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button
+            class="nav-link"
+            id="tab2-tab"
+            data-bs-toggle="tab"
+            data-bs-target="#tab2"
+            type="button"
+            role="tab"
+          >
+            TCP
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button
+            class="nav-link"
+            id="tab3-tab"
+            data-bs-toggle="tab"
+            data-bs-target="#tab3"
+            type="button"
+            role="tab"
+          >
+            CSV
+          </button>
+        </li>
+      </ul>
+
+      <div class="tab-content p-3 border border-top-0 bg-white">
+        <div class="tab-pane fade show active" id="tab1" role="tabpanel">
+          <div class="mb-3">
+            <label class="form-label">From</label>
+            <input type="date" class="form-control" name="from" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">To</label>
+            <input type="date" class="form-control" name="to" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Page size</label>
+            <input type="text" class="form-control" name="pagesize" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label d-block">Analysis</label>
+
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                type="radio"
+                name="analysis"
+                value="full"
+              />
+              <label class="form-check-label">Full</label>
+            </div>
+
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                type="radio"
+                name="analysis"
+                value="decision"
+              />
+              <label class="form-check-label">Decision</label>
+            </div>
+
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                type="radio"
+                name="analysis"
+                value="language"
+              />
+              <label class="form-check-label">Language</label>
+            </div>
+
+            <select class="form-select mt-2" name="languages" multiple>
+              <option value="en">English</option>
+              <option value="de">German</option>
+              <option value="fr">French</option>
+              <option value="es">Spanish</option>
+              <option value="it">Italian</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="tab2" role="tabpanel">
+          <label for="tcp_ip" class="form-label">Address:</label>
+          <input
+            type="text"
+            id="tcp_ip"
+            placeholder="127.0.0.1:80"
+            class="ms-3"
+          />
+        </div>
+
+        <div class="tab-pane fade" id="tab3" role="tabpanel">
+          <div class="mb-3">
+            <label for="csv-file" class="form-label">Trace File</label>
+            <div class="input-group">
+              <input class="form-control" type="text" id="csv-file" />
+              <div class="input-group-append">
+                <button
+                  class="btn btn-outline-secondary"
+                  type="button"
+                  id="csv-file-select"
+                >
+                  Select
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Delay</label>
+
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                type="radio"
+                name="delayOptions"
+                id="trace-no-delay"
+                value="noDelay"
+                checked
+              />
+              <label class="form-check-label" for="noDelay">No Delay</label>
+            </div>
+
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                type="radio"
+                name="delayOptions"
+                id="trace-time-column"
+                value="timeColumn"
+              />
+              <label class="form-check-label" for="timeColumn"
+                >Time Column</label
+              >
+            </div>
+
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                type="radio"
+                name="delayOptions"
+                id="trace-uniform-delay"
+                value="uniformDelay"
+              />
+              <label class="form-check-label" for="uniformDelay"
+                >Uniform Delay:</label
+              >
+              <input
+                type="number"
+                id="trace-uniform-duration"
+                class="ms-1"
+                size="10"
+                min="1"
+                max="10000"
+                value="100"
+                step="100"
+              />
+              <label>ms</label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="spec_editor_page" class="popup_page spec_editor_page">
+      <div id="spec_editor">
+        import math output b@4Hz := b.last(or: 0.0) + 0.1 #[plot] output c :=
+        sin(b) #[plot] output d := cos(b)
+      </div>
+    </div>
+
+    <div id="plots"></div>
+  </body>
+</html>

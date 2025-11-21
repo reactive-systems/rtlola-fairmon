@@ -1,12 +1,13 @@
 use anyhow::anyhow;
 use humantime::parse_rfc3339_weak;
-use rtlola_dsa::event_source::{DSAEventSource, DSARecord};
 use rtlola_dsa::analysis::AnalysisType;
+use rtlola_dsa::event_source::{DSAEventSource, DSARecord};
 use rtlola_interpreter::{
     ConfigBuilder,
-    monitor::TotalIncremental,
     rtlola_frontend::{self},
 };
+use rtlola_io_plugins::outputs::TotalIncremental;
+use rtlola_io_plugins::time::AbsoluteRfc;
 use std::{
     fs::File,
     io::{BufWriter, Write, stderr, stdout},
@@ -14,7 +15,6 @@ use std::{
 };
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use rtlola_interpreter::time::AbsoluteRfc;
 use rtlola_io_plugins::{
     inputs::{
         EventSource,
@@ -25,7 +25,6 @@ use rtlola_io_plugins::{
         csv_plugin::{CsvVerbosity, CsvVerdictSink},
     },
 };
-
 
 #[derive(Parser)]
 struct CliArgs {
@@ -205,7 +204,13 @@ fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
-        Commands::Api { from, to, key, pagesize, analysis } => {
+        Commands::Api {
+            from,
+            to,
+            key,
+            pagesize,
+            analysis,
+        } => {
             let from = parse_rfc3339_weak(&from)
                 .map_err(|e| anyhow!("Could not parse from timestamp: {e}"))?;
 

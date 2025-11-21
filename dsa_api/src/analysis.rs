@@ -1,4 +1,4 @@
-use clap::{builder::TypedValueParser, Arg, Command};
+use clap::{Arg, Command, builder::TypedValueParser};
 use serde_json::json;
 use std::ffi::OsStr;
 use std::fmt;
@@ -71,7 +71,10 @@ impl AnalysisType {
         for a in analyses {
             clauses.push(a.must_clause());
         }
-        let flattened: Vec<_> = clauses.into_iter().flat_map(|v| v.as_array().unwrap().clone()).collect();
+        let flattened: Vec<_> = clauses
+            .into_iter()
+            .flat_map(|v| v.as_array().unwrap().clone())
+            .collect();
         json!(flattened)
     }
 }

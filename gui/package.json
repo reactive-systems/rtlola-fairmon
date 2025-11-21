@@ -1,0 +1,25 @@
+{
+  "name": "rtlola-gui-vis",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  },
+  "dependencies": {
+    "@eonasdan/tempus-dominus": "^6.10.4",
+    "@tauri-apps/api": "^2.9.0",
+    "@tauri-apps/plugin-dialog": "^2.4.2",
+    "bootstrap": "^5.3.8",
+    "brace": "^0.11.1",
+    "plotly.js": "^3.1.2",
+    "plotly.js-dist": "^3.1.2",
+    "vite": "^7.1.12"
+  }
+}
