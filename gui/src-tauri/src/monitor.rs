@@ -320,6 +320,7 @@ impl VerdictFactory<Incremental, RelativeFloat> for VisFactory {
     ) -> Result<Self::Record, Self::Error> {
         let ts = ts.as_secs_f64();
         let updates = rec
+            .0
             .into_iter()
             .flat_map(|(sr, changes)| match sr {
                 OutputReference::Unparameterized(idx) => {
@@ -413,27 +414,27 @@ pub(crate) fn run_monitor(
     input_queue: Receiver<Event>,
     handle: AppHandle,
 ) {
-    let num_inputs = mir.inputs.len();
-    let mut monitor = ConfigBuilder::new()
-        .with_ir(mir)
-        .online()
-        .output_time::<RelativeFloat>()
-        .with_vector_events()
-        .with_verdict::<Incremental>()
-        .queued_monitor_with_data(num_inputs);
+    // let num_inputs = mir.inputs.len();
+    // let mut monitor = ConfigBuilder::new()
+    //     .with_ir(mir)
+    //     .online()
+    //     .output_time::<RelativeFloat>()
+    //     .with_vector_events()
+    //     .with_verdict::<Incremental>()
+    //     .queued_monitor_with_data(num_inputs);
 
-    let output_queue = monitor.output_queue();
-    let mut sink = vis_config.sink(handle);
+    // let output_queue = monitor.output_queue();
+    // let mut sink = vis_config.sink(handle);
 
-    thread::spawn(move || {
-        while let Ok(verdict) = output_queue.recv() {
-            sink.sink_verdict(verdict.ts, verdict.verdict).unwrap();
-        }
-    });
+    // thread::spawn(move || {
+    //     while let Ok(verdict) = output_queue.recv() {
+    //         sink.sink_verdict(verdict.ts, verdict.verdict).unwrap();
+    //     }
+    // });
 
-    monitor.start().unwrap();
-    while let Ok(event) = input_queue.recv() {
-        monitor.accept_event(event, ()).unwrap();
-    }
-    monitor.end().unwrap();
+    // monitor.start().unwrap();
+    // while let Ok(event) = input_queue.recv() {
+    //     monitor.accept_event(event, ()).unwrap();
+    // }
+    // monitor.end().unwrap();
 }

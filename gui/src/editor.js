@@ -1,4 +1,4 @@
-import * as ace from "brace";
+import ace from "brace";
 import "brace/mode/javascript";
 import "brace/theme/monokai";
 import { invoke } from "@tauri-apps/api/core";
@@ -37,37 +37,11 @@ ace.define(
   }
 );
 
-let editor;
+export let editor;
 
 document.addEventListener("DOMContentLoaded", () => {
   editor = ace.edit("spec_editor");
   console.log(editor);
   editor.getSession().setMode("ace/mode/rtlola");
   // editor.setTheme('ace/theme/cloud9_day');
-});
-
-let start_btn = document.getElementById("start_monitor_btn");
-start_btn.addEventListener("click", () => {
-  let spec = editor.getValue();
-  let path = document.getElementById("csv-file").value;
-
-  let delay;
-  if (document.getElementById("trace-no-delay").checked) {
-    delay = { type: "None" };
-  } else if (document.getElementById("trace-time-column").checked) {
-    delay = { type: "TimeColumn" };
-  } else if (document.getElementById("trace-uniform-delay").checked) {
-    let duration = parseInt(document.getElementById("trace-uniform-duration").value, 0);
-    delay = { type: "Uniform", duration };
-  }
-
-  let sourceConfig = {
-    type: "Csv",
-    path,
-    delay,
-  };
-  invoke("run_monitor_cmd", {
-    spec,
-    sourceConfig,
-  });
 });

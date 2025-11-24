@@ -18,6 +18,7 @@
     "@tauri-apps/plugin-dialog": "^2.4.2",
     "bootstrap": "^5.3.8",
     "brace": "^0.11.1",
+    "flatpickr": "^4.6.13",
     "plotly.js": "^3.1.2",
     "plotly.js-dist": "^3.1.2",
     "vite": "^7.1.12"

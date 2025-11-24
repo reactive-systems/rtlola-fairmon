@@ -10,6 +10,7 @@ use std::{
     thread,
 };
 
+use dotenv::dotenv;
 use rtlola_io_plugins::rtlola_frontend::{parse, ParserConfig};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -70,6 +71,7 @@ async fn stop_monitor_cmd(state: State<'_, AppData>) -> Result<(), ()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    dotenv().ok();
     tauri::Builder::default()
         .setup(|app| {
             let state = AppData::new();

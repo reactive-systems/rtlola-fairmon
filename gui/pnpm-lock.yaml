@@ -23,6 +23,9 @@ importers:
       brace:
         specifier: ^0.11.1
         version: 0.11.1
+      flatpickr:
+        specifier: ^4.6.13
+        version: 4.6.13
       plotly.js:
         specifier: ^3.1.2
         version: 3.1.2(mapbox-gl@1.13.3)
@@ -787,6 +790,9 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  flatpickr@4.6.13:
+    resolution: {integrity: sha512-97PMG/aywoYpB4IvbvUJi0RQi8vearvU0oov1WW3k0WZPBMrTQVqekSX5CjSG/M4Q3i6A/0FKXC7RyAoAUUSPw==}
 
   flatten-vertex-data@1.0.2:
     resolution: {integrity: sha512-BvCBFK2NZqerFTdMDgqfHBwxYWnxeCkwONsw6PvBMcUXqo8U/KDWwmXhqx1x2kLIg7DqIsJfOaJFOmlua3Lxuw==}
@@ -2030,6 +2036,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.3):
     optionalDependencies:
       picomatch: 4.0.3
+
+  flatpickr@4.6.13: {}
 
   flatten-vertex-data@1.0.2:
     dependencies:

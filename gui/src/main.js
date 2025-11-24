@@ -4,6 +4,10 @@ import { open } from '@tauri-apps/plugin-dialog';
 import Plotly from "plotly.js-dist";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "bootstrap";
+import flatpickr from "flatpickr";
+import "flatpickr/dist/flatpickr.min.css";
+import { editor } from "./editor";
+import "./rtlola_highlight_rules";
 
 let plot_config;
 let parameterized_mapping;
@@ -186,4 +190,128 @@ select_btn.addEventListener("click", async () => {
   if (filePath) {
     document.getElementById("csv-file").value = filePath;
   }
+});
+
+// API form
+const tagBox = document.querySelector('#tagBox');
+const langDropdown = document.querySelector('#APIlangDropdown');
+const langCheckbox = document.querySelector('#APIanalysisLanguage');
+
+let selected = [];
+
+function refreshTags() {
+  tagBox.innerHTML = '';
+  selected.forEach(v => {
+    const t = document.createElement('span');
+    t.className = 'tag';
+    t.innerHTML = v.label + '<button data-remove="' + v.value + '">x</button>';
+    tagBox.appendChild(t);
+  });
+}
+
+function updateTagBoxState() {
+  if (langCheckbox.checked) {
+    tagBox.style.pointerEvents = 'auto';
+    tagBox.style.opacity = '1';
+  } else {
+    langDropdown.classList.remove('show');
+    tagBox.style.pointerEvents = 'none';
+    tagBox.style.opacity = '0.5';
+  }
+}
+
+tagBox.addEventListener('click', () => {
+  if (!langCheckbox.checked) return;
+  langDropdown.classList.toggle('show');
+});
+
+langDropdown.addEventListener('click', e => {
+  if (!e.target.dataset.value) return;
+  const value = e.target.dataset.value;
+  const label = e.target.textContent.trim();
+
+  if (!selected.find(x => x.value === value)) {
+    selected.push({value, label});
+    refreshTags();
+  }
+});
+
+tagBox.addEventListener('click', e => {
+  const remove = e.target.dataset.remove;
+  if (!remove) return;
+  selected = selected.filter(x => x.value !== remove);
+  refreshTags();
+});
+
+document.addEventListener('click', e => {
+  if (!tagBox.contains(e.target) && !langDropdown.contains(e.target)) {
+    langDropdown.classList.remove('show');
+  }
+});
+
+document.querySelectorAll('input[name="analysis"]').forEach(cb => {
+  cb.addEventListener('change', updateTagBoxState);
+});
+
+flatpickr("#APIfrom", {});
+flatpickr("#APIto", {});
+
+// start monitor
+
+start_btn.addEventListener("click", () => {
+  let spec = editor.getValue();
+
+  let activeTab = document.querySelector(".nav-link.active").id;
+  let sourceConfig;
+  if (activeTab == "tab3-tab") {
+    let path = document.getElementById("csv-file").value;
+
+    let delay;
+    if (document.getElementById("trace-no-delay").checked) {
+      delay = { type: "None" };
+    } else if (document.getElementById("trace-time-column").checked) {
+      delay = { type: "TimeColumn" };
+    } else if (document.getElementById("trace-uniform-delay").checked) {
+      let duration = parseInt(
+        document.getElementById("trace-uniform-duration").value,
+        0
+      );
+      delay = { type: "Uniform", duration };
+    }
+
+    sourceConfig = {
+      type: "Csv",
+      path,
+      delay,
+    };
+  } else if (activeTab == "tab1-tab") {
+    let from = document.getElementById("APIfrom").value;
+    let to = document.getElementById("APIto").value;
+    let pagesize = parseInt(document.getElementById("APIpagesize").value, 10);
+    let langCheckbox = document.getElementById("APIanalysisLanguage");
+    let analysis = {
+      full: document.getElementById("APIanalysisFull").checked,
+      decision: document.getElementById("APIanalysisDecision").checked,
+      languages: langCheckbox.checked ? selected.map(x => x.value): []
+    };
+    let key = document.getElementById("APIkey").value;
+
+    sourceConfig = {
+      type: "EuApi",
+      from,
+      to,
+      pagesize,
+      analysis,
+      key
+    }
+  } else if (activeTab == "tab2-tab") {
+    // TODO!
+  }
+
+  console.log(sourceConfig);
+
+  invoke("run_monitor_cmd", {
+    spec,
+    sourceConfig,
+  });
 });

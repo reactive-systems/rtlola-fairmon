@@ -6,8 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tauri App</title>
     <script type="module" src="src/main.js" defer></script>
-    <script type="module" src="src/rtlola_highlight_rules.js" defer></script>
-    <script type="module" src="src/editor.js" defer></script>
+    <!-- <script type="module" src="src/rtlola_highlight_rules.js" defer></script> -->
+    <!-- <script type="module" src="src/editor.js" defer></script> -->
   </head>
 
   <body>
@@ -64,19 +64,32 @@
 
       <div class="tab-content p-3 border border-top-0 bg-white">
         <div class="tab-pane fade show active" id="tab1" role="tabpanel">
-          <div class="mb-3">
-            <label class="form-label">From</label>
-            <input type="date" class="form-control" name="from" />
+          <div class="row mb-3">
+            <div class="col">
+              <label class="form-label">From</label>
+              <input
+                id="APIfrom"
+                type="text"
+                class="form-control"
+                name="from"
+              />
+            </div>
+            <div class="col">
+              <label class="form-label">To</label>
+              <input id="APIto" type="text" class="form-control" name="to" />
+            </div>
           </div>
 
-          <div class="mb-3">
-            <label class="form-label">To</label>
-            <input type="date" class="form-control" name="to" />
-          </div>
-
-          <div class="mb-3">
-            <label class="form-label">Page size</label>
-            <input type="text" class="form-control" name="pagesize" />
+          <div class="mb-3 d-flex gap-2 align-items-center">
+            <label class="form-label flex-shrink-0">Page size</label>
+            <input
+              type="number"
+              class="form-control flex-grow-1"
+              name="pagesize"
+              value="100"
+              step="10"
+              id="APIpagesize"
+            />
           </div>
 
           <div class="mb-3">
@@ -85,40 +98,92 @@
             <div class="form-check">
               <input
                 class="form-check-input"
-                type="radio"
+                type="checkbox"
                 name="analysis"
                 value="full"
+                id="APIanalysisFull"
               />
-              <label class="form-check-label">Full</label>
+              <label class="form-check-label" for="analysisFull">Full</label>
             </div>
 
             <div class="form-check">
               <input
                 class="form-check-input"
-                type="radio"
+                type="checkbox"
                 name="analysis"
                 value="decision"
+                id="APIanalysisDecision"
               />
-              <label class="form-check-label">Decision</label>
+              <label class="form-check-label" for="analysisDecision"
+                >Decision</label
+              >
             </div>
 
-            <div class="form-check">
+            <!-- LANGUAGE ROW (side-by-side layout) -->
+            <div
+              class="d-flex align-items-center gap-2 position-relative"
+              style="width: 100%"
+            >
+              <div class="form-check">
+                <input
+                  class="form-check-input"
+                  type="checkbox"
+                  name="analysis"
+                  value="language"
+                  id="APIanalysisLanguage"
+                />
+                <label class="form-check-label" for="analysisLanguage"
+                  >Language</label
+                >
+              </div>
+
+              <div class="flex-grow-1 position-relative">
+                <div
+                  id="tagBox"
+                  class="tagbox"
+                  style="pointer-events: none; opacity: 0.5"
+                >
+                  <!-- dynamic tags -->
+                </div>
+
+                <ul
+                  id="APIlangDropdown"
+                  class="dropdown-menu"
+                  style="position: absolute; top: 100%; left: 0; z-index: 1000"
+                >
+                  <li>
+                    <a class="dropdown-item" data-value="en" href="#"
+                      >English</a
+                    >
+                  </li>
+                  <li>
+                    <a class="dropdown-item" data-value="de" href="#">German</a>
+                  </li>
+                  <li>
+                    <a class="dropdown-item" data-value="fr" href="#">French</a>
+                  </li>
+                  <li>
+                    <a class="dropdown-item" data-value="es" href="#"
+                      >Spanish</a
+                    >
+                  </li>
+                  <li>
+                    <a class="dropdown-item" data-value="it" href="#"
+                      >Italian</a
+                    >
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="d-flex flex-row align-items-center gap-2 mt-3">
+              <label class="form-label flex-shrink-0">API Key</label>
               <input
-                class="form-check-input"
-                type="radio"
-                name="analysis"
-                value="language"
+                class="form-control flex-grow-1"
+                name="api key"
+                id="APIkey"
               />
-              <label class="form-check-label">Language</label>
             </div>
-
-            <select class="form-select mt-2" name="languages" multiple>
-              <option value="en">English</option>
-              <option value="de">German</option>
-              <option value="fr">French</option>
-              <option value="es">Spanish</option>
-              <option value="it">Italian</option>
-            </select>
           </div>
         </div>
 
