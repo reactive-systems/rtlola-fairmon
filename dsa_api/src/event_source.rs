@@ -14,8 +14,10 @@ use serde_json::json;
 pub struct DSARecord {
     id: u64,
     created_at: String,
-    content_language: String,
+    content_language: Option<String>,
     automated_decision: String,
+    platform_name: String,
+    application_date: String
 }
 
 #[derive(Debug)]

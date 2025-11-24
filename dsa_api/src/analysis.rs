@@ -8,6 +8,7 @@ use std::fmt;
 pub enum AnalysisType {
     Language(Vec<String>),
     Decision,
+    Platform(Vec<String>),
     Full,
 }
 
@@ -39,6 +40,16 @@ impl clap::builder::TypedValueParser for AnalysisParser {
                 Ok(AnalysisType::Language(langs))
             }
             "decision" => Ok(AnalysisType::Decision),
+            "platform" => {
+                let platforms: Vec<String> = parts.map(|t| t.to_string()).collect();
+                if platforms.is_empty() {
+                    return Err(clap::Error::raw(
+                        clap::error::ErrorKind::InvalidValue,
+                        "Expected one or more platform names after 'platform'",
+                    ));
+                }
+                Ok(AnalysisType::Platform(platforms))
+            }
             "full" => Ok(AnalysisType::Full),
             _ => Err(clap::Error::raw(
                 clap::error::ErrorKind::InvalidValue,
@@ -59,6 +70,9 @@ impl AnalysisType {
                 ])
             }
             AnalysisType::Decision => json!([{ "exists": { "field": "automated_decision" } }]),
+            AnalysisType::Platform(plats) => json!([{
+                "terms":  { "platform_name.keyword": plats }
+            }]),
             AnalysisType::Full => json!([
                 { "exists": { "field": "content_language" } },
                 { "exists": { "field": "automated_decision" } }
@@ -84,6 +98,7 @@ impl fmt::Display for AnalysisType {
         match self {
             AnalysisType::Language(langs) => write!(f, "language={}", langs.join(",")),
             AnalysisType::Decision => write!(f, "decision"),
+            AnalysisType::Platform(platforms) => write!(f, "platform={}", platforms.join(",")),
             AnalysisType::Full => write!(f, "full"),
         }
     }
