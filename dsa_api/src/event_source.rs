@@ -9,6 +9,7 @@ use rtlola_io_plugins::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::time::{UNIX_EPOCH};
 
 #[derive(ValueFactory, Serialize, Deserialize, Debug, Clone)]
 pub struct DSARecord {
@@ -18,6 +19,53 @@ pub struct DSARecord {
     automated_decision: String,
     platform_name: String,
     application_date: String
+}
+
+#[derive(ValueFactory, Serialize, Deserialize, Debug, Clone)]
+pub struct DSARecordConverted {
+    id: u64,
+    created_at: String,
+    created_at_unix: u64,
+    content_language: Option<String>,
+    automated_decision: String,
+    platform_name: String,
+    application_date_unix: u64
+}
+
+fn to_unix(ts: &str) -> Result<u64, DSAError> {
+    let system_time: SystemTime =
+        parse_rfc3339_weak(ts).map_err(DSAError::TimeConversion)?;
+
+    let dur = system_time
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+
+    Ok(dur.as_secs())
+}
+
+impl DSARecord {
+    pub fn into_converted(self) -> Result<DSARecordConverted, DSAError> {
+        let DSARecord {
+            id,
+            created_at,
+            content_language,
+            automated_decision,
+            platform_name,
+            application_date,
+        } = self;
+
+        let created_at_unix = to_unix(&created_at)?;
+
+        Ok(DSARecordConverted {
+            id: id,
+            created_at: created_at,
+            created_at_unix: created_at_unix,
+            application_date_unix: to_unix(&application_date)?,
+            content_language: content_language,
+            automated_decision: automated_decision,
+            platform_name: platform_name,
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -116,13 +164,16 @@ impl DSAEventSource {
             .into_iter()
             .map(|r| r._source)
             .map(|r| {
-                parse_rfc3339_weak(&r.created_at)
-                    .map_err(|e| DSAError::TimeConversion(e))
-                    .map(|ts| (format_rfc3339(ts), r))
+                let ts = parse_rfc3339_weak(&r.created_at)
+                    .map_err(DSAError::TimeConversion)?;
+
+                let converted = r.into_converted()?;
+
+                Ok((format_rfc3339(ts), converted))
             })
             .collect::<Result<_, _>>()?;
+
         self.buffer = dbg!(new_buffer);
-        // current_ts: format_rfc3339(from),
         Ok(())
     }
 }
@@ -135,7 +186,7 @@ pub struct DSAEventSource {
     page_id: usize,
     pagesize: usize,
     analysis: Vec<AnalysisType>,
-    buffer: VecDeque<(Rfc3339Timestamp, DSARecord)>,
+    buffer: VecDeque<(Rfc3339Timestamp, DSARecordConverted)>,
 }
 
 impl DSAEventSource {
@@ -159,7 +210,7 @@ impl DSAEventSource {
 }
 
 impl EventSource<AbsoluteRfc> for DSAEventSource {
-    type Record = DSARecord;
+    type Record = DSARecordConverted;
 
     type Error = DSAError;
 

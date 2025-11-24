@@ -1,7 +1,7 @@
 use anyhow::anyhow;
 use humantime::parse_rfc3339_weak;
 use rtlola_dsa::analysis::AnalysisType;
-use rtlola_dsa::event_source::{DSAEventSource, DSARecord};
+use rtlola_dsa::event_source::{DSAEventSource, DSARecordConverted};
 use rtlola_interpreter::{
     ConfigBuilder,
     rtlola_frontend::{self},
@@ -220,7 +220,7 @@ fn main() -> anyhow::Result<()> {
             let mut monitor = ConfigBuilder::new()
                 .spec_file(spec)
                 .offline::<AbsoluteRfc>()
-                .with_mapped_events::<DSARecord>()
+                .with_mapped_events::<DSARecordConverted>()
                 .with_verdict::<TotalIncremental>()
                 .output_time::<AbsoluteRfc>()
                 .monitor()?;
