@@ -11,16 +11,23 @@ use std::{
 };
 
 use humantime::parse_rfc3339;
-use rtlola_dsa::{analysis::AnalysisType, event_source::DSAEventSource};
+use rtlola_dsa::{
+    analysis::AnalysisType,
+    event_source::{DSAError, DSAEventSource},
+};
 use rtlola_io_plugins::{
     inputs::{
         csv_plugin::{CsvEventSource, CsvInputSourceKind, CsvRecord},
         AssociatedEventFactory, Event, EventFactory, EventSource, MappedFactory,
     },
+    outputs::{Incremental, TotalIncremental, VerdictsSink},
     rtlola_frontend::RtLolaMir,
-    time::AbsoluteFloat,
+    time::{AbsoluteFloat, AbsoluteRfc, Rfc3339Timestamp},
 };
+use rtlola_streamir_interpreter::config::builder::ConfigBuilder;
 use serde::{Deserialize, Serialize};
+
+use crate::monitor::{VisConfig, VisSink};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -70,16 +77,14 @@ pub(crate) enum CsvDelay {
     Uniform { duration: u64 },
 }
 
-pub(crate) fn load_data(
-    input_queue: Sender<Event>,
+pub(crate) fn run_monitor(
     source_config: DataSourceConfig,
-    ir: &RtLolaMir,
+    ir: RtLolaMir,
     shutdown_signal: Arc<AtomicBool>,
+    sink: VisSink,
 ) {
     match source_config {
-        DataSourceConfig::Csv { path, delay } => {
-            load_csv(input_queue, path, delay, ir, shutdown_signal)
-        }
+        DataSourceConfig::Csv { path, delay } => run_csv(path, delay, ir, shutdown_signal, sink),
         DataSourceConfig::EuApi {
             pagesize,
             from,
@@ -87,37 +92,32 @@ pub(crate) fn load_data(
             analysis,
             key,
         } => {
-            load_api(
-                pagesize,
-                from,
-                to,
-                analysis,
-                key,
-                shutdown_signal,
-                input_queue,
-                ir,
-            );
+            run_api(pagesize, from, to, analysis, key, ir, shutdown_signal, sink);
         }
         DataSourceConfig::Tcp { .. } => todo!(),
     }
 }
 
-pub(crate) fn load_csv(
-    input_queue: Sender<Event>,
+pub(crate) fn run_csv(
     path: PathBuf,
     delay: CsvDelay,
-    ir: &RtLolaMir,
+    ir: RtLolaMir,
     shutdown_signal: Arc<AtomicBool>,
+    mut sink: VisSink,
 ) {
     let mut csv: CsvEventSource<AbsoluteFloat> =
-        CsvEventSource::setup(None, CsvInputSourceKind::File(path), ir).unwrap();
-    let input_map = ir
-        .inputs
-        .iter()
-        .map(|i| (i.name.clone(), i.reference))
-        .collect();
-    let factory: MappedFactory<CsvRecord> =
-        MappedFactory::new(input_map, csv.init_data().unwrap()).unwrap();
+        CsvEventSource::setup(None, CsvInputSourceKind::File(path), &ir).unwrap();
+
+    let mut monitor = ConfigBuilder::new()
+        .with_ir(ir)
+        .unwrap()
+        .offline::<AbsoluteFloat>()
+        .with_mapped_events()
+        .with_verdict::<Incremental>()
+        .build()
+        .monitor_with_data(csv.init_data().unwrap())
+        .unwrap();
+
     let mut last_time = Duration::new(0, 0);
     while let Some((event, ts)) = csv.next_event().unwrap() {
         match delay {
@@ -130,49 +130,66 @@ pub(crate) fn load_csv(
             return;
         }
         last_time = ts;
-        let event = factory.get_event(event).unwrap();
-        println!("emmiting event: {event:?}");
-        input_queue.send(event).unwrap();
+        let verdict = monitor.accept_event(event, ts).unwrap();
+        sink.sink_verdicts(verdict).unwrap();
     }
 }
 
-pub(crate) fn load_api(
+pub(crate) fn run_api(
     pagesize: usize,
     mut from: String,
     mut to: String,
     analysis: AnalysisSelection,
     key: String,
+    ir: RtLolaMir,
     shutdown_signal: Arc<AtomicBool>,
-    input_queue: Sender<Event>,
-    ir: &RtLolaMir,
+    mut sink: VisSink,
 ) {
     from.push_str("T00:00:00Z");
     to.push_str("T00:00:00Z");
     let from = parse_rfc3339(&from).unwrap();
     let to = parse_rfc3339(&to).unwrap();
+    let key = Some(key)
+        .filter(|key| key.is_empty())
+        .unwrap_or_else(|| std::env::var("API_KEY").unwrap());
+
     let mut event_source = DSAEventSource::new(from, to, key, pagesize, analysis.into());
-    let input_map = ir
-        .inputs
-        .iter()
-        .map(|i| (i.name.clone(), i.reference))
-        .collect();
-    let factory =
-        <<DSAEventSource as EventSource<_>>::Record as AssociatedEventFactory>::Factory::new(
-            input_map,
-            (),
-        )
+
+    let mut monitor = ConfigBuilder::new()
+        .with_ir(ir)
+        .unwrap()
+        .offline::<AbsoluteRfc>()
+        .with_mapped_events()
+        .with_verdict::<Incremental>()
+        .build()
+        .monitor_with_data(event_source.init_data().unwrap())
         .unwrap();
 
     let duration = Duration::new(0, 100);
 
-    while let Some((event, ts)) = event_source.next_event().unwrap() {
-        thread::sleep(duration);
+    let mut next_event_counter = 0;
+    loop {
         if shutdown_signal.load(Ordering::Relaxed) {
             println!("Stopping dsa loader");
             return;
         }
-        let event = factory.get_event(event).unwrap();
-        println!("emmiting event: {event:?}");
-        input_queue.send(event).unwrap();
+        next_event_counter += 1;
+        let event = event_source.next_event();
+        match event {
+            Ok(Some((event, ts))) => {
+                println!("next event counter: {next_event_counter}");
+                let verdict = monitor.accept_event(event, ts).unwrap();
+                sink.sink_verdicts(verdict).unwrap();
+            }
+            Ok(None) => {
+                break;
+            }
+            Err(DSAError::TooManyAttempts) => {
+                println!("too many attempts: sleeping now");
+                thread::sleep(Duration::new(2, 0));
+            }
+            Err(other) => panic!("{other}"),
+        }
+        thread::sleep(duration);
     }
 }

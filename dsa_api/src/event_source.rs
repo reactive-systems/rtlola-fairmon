@@ -8,8 +8,8 @@ use rtlola_io_plugins::{
     time::{AbsoluteRfc, TimeRepresentation},
 };
 use serde::{Deserialize, Serialize};
-use serde_json::json;
-use std::time::{UNIX_EPOCH};
+use serde_json::{Value, json};
+use std::time::UNIX_EPOCH;
 
 #[derive(ValueFactory, Serialize, Deserialize, Debug, Clone)]
 pub struct DSARecord {
@@ -18,7 +18,7 @@ pub struct DSARecord {
     content_language: Option<String>,
     automated_decision: String,
     platform_name: String,
-    application_date: String
+    application_date: String,
 }
 
 #[derive(ValueFactory, Serialize, Deserialize, Debug, Clone)]
@@ -29,16 +29,13 @@ pub struct DSARecordConverted {
     content_language: Option<String>,
     automated_decision: String,
     platform_name: String,
-    application_date_unix: u64
+    application_date_unix: u64,
 }
 
 fn to_unix(ts: &str) -> Result<u64, DSAError> {
-    let system_time: SystemTime =
-        parse_rfc3339_weak(ts).map_err(DSAError::TimeConversion)?;
+    let system_time: SystemTime = parse_rfc3339_weak(ts).map_err(DSAError::TimeConversion)?;
 
-    let dur = system_time
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
+    let dur = system_time.duration_since(UNIX_EPOCH).unwrap_or_default();
 
     Ok(dur.as_secs())
 }
@@ -73,6 +70,8 @@ pub enum DSAError {
     Call(reqwest::Error),
     Conversion(reqwest::Error),
     TimeConversion(humantime::TimestampError),
+    TooManyAttempts,
+    Message(String),
 }
 
 impl std::fmt::Display for DSAError {
@@ -81,6 +80,8 @@ impl std::fmt::Display for DSAError {
             DSAError::Call(err) => write!(f, "Call error: {}", err),
             DSAError::Conversion(err) => write!(f, "Conversion error: {:?}", err),
             DSAError::TimeConversion(err) => write!(f, "Time conversion error: {}", err),
+            DSAError::Message(err) => write!(f, "API message: {}", err),
+            DSAError::TooManyAttempts => write!(f, "API message: too many attempts"),
         }
     }
 }
@@ -98,11 +99,18 @@ struct DSAHits {
     hits: Vec<DSAHit>,
 }
 #[derive(Deserialize, Debug)]
-struct DSAResponse {
-    took: usize,
-    timed_out: bool,
-    num_reduce_phases: usize,
-    hits: DSAHits,
+#[serde(untagged)]
+enum DSAResponse {
+    Data {
+        took: usize,
+        timed_out: bool,
+        num_reduce_phases: usize,
+        hits: DSAHits,
+    },
+    Message {
+        message: String,
+    },
+    Other(Value),
 }
 
 const URL: &'static str = "https://transparency.dsa.ec.europa.eu/api/v1/research/search";
@@ -117,9 +125,11 @@ impl DSAEventSource {
         let to_str = format_rfc3339(self.to).to_string();
         let must_clause = self.build_must_clause();
 
+        let start_id = 0;
+
         // API request
         let request = json!({
-            "from": self.page_id * self.pagesize,
+            "from": 0,
             "size": self.pagesize,
             "query": {
                 "bool": {
@@ -130,6 +140,9 @@ impl DSAEventSource {
                                 "created_at": {
                                     "gte": from_str,
                                     "lte": to_str,
+                                },
+                                "_id": {
+                                    "gte": start_id
                                 }
                             }
                         }
@@ -137,7 +150,6 @@ impl DSAEventSource {
                 }
             },
             "sort": [
-                { "created_at": "asc" },
                 { "_id": "asc" }
             ]
         });
@@ -155,17 +167,29 @@ impl DSAEventSource {
             .send()
             .map_err(|e| DSAError::Call(e))?;
         //dbg!(respone.text());
+        // let text = respone.text().expect("convert to text");
+        // let Ok(data): Result<_, _> = serde_json::from_str::<DSAResponse>(&text) else {
+        //     panic!("{}", text);
+        // };
         let data: DSAResponse = respone.json().map_err(|e| DSAError::Conversion(e))?;
+        let hits = match data {
+            DSAResponse::Data { hits, .. } => hits,
+            DSAResponse::Message { message }
+                if message.trim().to_lowercase() == "too many attempts." =>
+            {
+                return Err(DSAError::TooManyAttempts);
+            }
+            DSAResponse::Message { message } => return Err(DSAError::Message(message)),
+            DSAResponse::Other(value) => panic!("{value:#?}"),
+        };
 
         // Convert hits and store in buffer
-        let new_buffer = data
-            .hits
+        let new_buffer = hits
             .hits
             .into_iter()
             .map(|r| r._source)
             .map(|r| {
-                let ts = parse_rfc3339_weak(&r.created_at)
-                    .map_err(DSAError::TimeConversion)?;
+                let ts = parse_rfc3339_weak(&r.created_at).map_err(DSAError::TimeConversion)?;
 
                 let converted = r.into_converted()?;
 
@@ -173,7 +197,7 @@ impl DSAEventSource {
             })
             .collect::<Result<_, _>>()?;
 
-        self.buffer = dbg!(new_buffer);
+        self.buffer = new_buffer;
         Ok(())
     }
 }

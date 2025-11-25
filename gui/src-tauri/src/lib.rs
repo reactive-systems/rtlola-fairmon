@@ -4,7 +4,6 @@ pub mod monitor;
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc::channel,
         Arc,
     },
     thread,
@@ -16,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
-    data_source::{load_data, DataSourceConfig},
-    monitor::{run_monitor, VisConfig},
+    data_source::{run_monitor, DataSourceConfig},
+    monitor::VisConfig,
 };
 
 #[derive(Serialize, Deserialize)]
@@ -46,17 +45,11 @@ async fn run_monitor_cmd(
     let mir = parse(&ParserConfig::for_string(spec.into())).unwrap();
     let config = VisConfig::parse_tags(&mir);
     app_handle.emit("init_plots", &config).unwrap();
-    let (sender, input_queue) = channel();
-
-    let monitor_mir = mir.clone();
-    thread::spawn(|| {
-        run_monitor(monitor_mir, config, input_queue, app_handle);
-        println!("stopped monitor");
-    });
 
     let signal = state.shutdown_signal.clone();
     thread::spawn(move || {
-        load_data(sender, source_config, &mir, signal);
+        let sink = config.sink(app_handle);
+        run_monitor(source_config, mir, signal, sink);
         println!("stopped loading data");
     });
 

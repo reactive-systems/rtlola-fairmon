@@ -404,37 +404,3 @@ impl VerdictsSink<Incremental, RelativeFloat> for VisSink {
         &mut self.factory
     }
 }
-
-#[derive(ValueFactory)]
-pub(crate) struct MonitorEvent;
-
-pub(crate) fn run_monitor(
-    mir: RtLolaMir,
-    vis_config: VisConfig,
-    input_queue: Receiver<Event>,
-    handle: AppHandle,
-) {
-    // let num_inputs = mir.inputs.len();
-    // let mut monitor = ConfigBuilder::new()
-    //     .with_ir(mir)
-    //     .online()
-    //     .output_time::<RelativeFloat>()
-    //     .with_vector_events()
-    //     .with_verdict::<Incremental>()
-    //     .queued_monitor_with_data(num_inputs);
-
-    // let output_queue = monitor.output_queue();
-    // let mut sink = vis_config.sink(handle);
-
-    // thread::spawn(move || {
-    //     while let Ok(verdict) = output_queue.recv() {
-    //         sink.sink_verdict(verdict.ts, verdict.verdict).unwrap();
-    //     }
-    // });
-
-    // monitor.start().unwrap();
-    // while let Ok(event) = input_queue.recv() {
-    //     monitor.accept_event(event, ()).unwrap();
-    // }
-    // monitor.end().unwrap();
-}
