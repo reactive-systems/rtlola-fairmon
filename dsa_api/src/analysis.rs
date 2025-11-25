@@ -50,11 +50,7 @@ impl clap::builder::TypedValueParser for AnalysisParser {
                 }
                 Ok(AnalysisType::Platform(platforms))
             }
-            "full" => Ok(AnalysisType::Full),
-            _ => Err(clap::Error::raw(
-                clap::error::ErrorKind::InvalidValue,
-                format!("Invalid analysis format: {}", s),
-            )),
+            _ => Ok(AnalysisType::Full),
         }
     }
 }
