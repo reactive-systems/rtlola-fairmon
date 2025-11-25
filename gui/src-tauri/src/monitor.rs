@@ -7,6 +7,7 @@ use rtlola_interpreter_macros::ValueFactory;
 use rtlola_io_plugins::inputs::Event;
 use rtlola_io_plugins::rtlola_frontend::mir::OutputReference;
 use rtlola_io_plugins::rtlola_frontend::RtLolaMir;
+use rtlola_io_plugins::time::AbsoluteRfc;
 use rtlola_io_plugins::value::Value;
 use rtlola_io_plugins::{
     outputs::{factory::VerdictFactory, Change, Incremental, VerdictsSink},
@@ -273,7 +274,7 @@ pub struct VisFactory {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VisRecord {
-    ts: f64,
+    ts: String,
     updates: Vec<PlotUpdate>,
 }
 
@@ -308,7 +309,7 @@ fn parse_float(v: Value) -> f64 {
     }
 }
 
-impl VerdictFactory<Incremental, RelativeFloat> for VisFactory {
+impl VerdictFactory<Incremental, AbsoluteRfc> for VisFactory {
     type Record = VisRecord;
 
     type Error = Infallible;
@@ -316,9 +317,9 @@ impl VerdictFactory<Incremental, RelativeFloat> for VisFactory {
     fn get_verdict(
         &mut self,
         rec: Incremental,
-        ts: <RelativeFloat as TimeRepresentation>::InnerTime,
+        ts: <AbsoluteRfc as TimeRepresentation>::InnerTime,
     ) -> Result<Self::Record, Self::Error> {
-        let ts = ts.as_secs_f64();
+        let ts = ts.to_string();
         let updates = rec
             .0
             .into_iter()
@@ -386,7 +387,7 @@ pub struct VisSink {
     handle: AppHandle,
 }
 
-impl VerdictsSink<Incremental, RelativeFloat> for VisSink {
+impl VerdictsSink<Incremental, AbsoluteRfc> for VisSink {
     type Error = Infallible;
 
     type Return = ();

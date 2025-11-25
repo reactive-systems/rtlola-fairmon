@@ -3,7 +3,6 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc::Sender,
         Arc,
     },
     thread,
@@ -17,17 +16,17 @@ use rtlola_dsa::{
 };
 use rtlola_io_plugins::{
     inputs::{
-        csv_plugin::{CsvEventSource, CsvInputSourceKind, CsvRecord},
-        AssociatedEventFactory, Event, EventFactory, EventSource, MappedFactory,
+        csv_plugin::{CsvEventSource, CsvInputSourceKind},
+        EventSource,
     },
-    outputs::{Incremental, TotalIncremental, VerdictsSink},
+    outputs::{Incremental, VerdictsSink},
     rtlola_frontend::RtLolaMir,
-    time::{AbsoluteFloat, AbsoluteRfc, Rfc3339Timestamp},
+    time::{AbsoluteFloat, AbsoluteRfc},
 };
 use rtlola_streamir_interpreter::config::builder::ConfigBuilder;
 use serde::{Deserialize, Serialize};
 
-use crate::monitor::{VisConfig, VisSink};
+use crate::monitor::VisSink;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -114,6 +113,7 @@ pub(crate) fn run_csv(
         .offline::<AbsoluteFloat>()
         .with_mapped_events()
         .with_verdict::<Incremental>()
+        .output_time::<AbsoluteRfc>()
         .build()
         .monitor_with_data(csv.init_data().unwrap())
         .unwrap();
@@ -160,6 +160,7 @@ pub(crate) fn run_api(
         .with_ir(ir)
         .unwrap()
         .offline::<AbsoluteRfc>()
+        .output_time::<AbsoluteRfc>()
         .with_mapped_events()
         .with_verdict::<Incremental>()
         .build()

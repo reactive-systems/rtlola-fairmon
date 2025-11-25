@@ -121,17 +121,18 @@ listen("init_plots", ({ payload }) => {
 });
 
 listen("vis_update", ({ payload }) => {
+  let ts = new Date(payload.ts);
   for (let update of payload.updates) {
     if (update.type === "UnparamValue") {
       let plot_id = update.plot_id;
       let series_id = update.line_id;
       let value = update.value;
-      update_unparameterized(plot_id, series_id, value, payload.ts);
+      update_unparameterized(plot_id, series_id, value, ts);
     } else if (update.type === "ParamValue") {
       let plot_id = update.plot_id;
       let instance = update.param_str;
       let value = update.value;
-      update_parameterized(plot_id, instance, value, payload.ts);
+      update_parameterized(plot_id, instance, value, ts);
     } else {
       console.log("unsupported update kind", update.type);
     }
