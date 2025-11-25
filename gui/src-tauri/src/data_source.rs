@@ -150,7 +150,8 @@ pub(crate) fn run_api(
     let from = parse_rfc3339(&from).unwrap();
     let to = parse_rfc3339(&to).unwrap();
     let key = Some(key)
-        .filter(|key| key.is_empty())
+        .map(|key| key.trim().to_owned())
+        .filter(|key| !key.is_empty())
         .unwrap_or_else(|| std::env::var("API_KEY").unwrap());
 
     let mut event_source = DSAEventSource::new(from, to, key, pagesize, analysis.into());

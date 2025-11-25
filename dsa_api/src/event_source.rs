@@ -125,8 +125,6 @@ impl DSAEventSource {
         let to_str = format_rfc3339(self.to).to_string();
         let must_clause = self.build_must_clause();
 
-        let start_id = 0;
-
         // API request
         let request = json!({
             "from": 0,
@@ -140,9 +138,13 @@ impl DSAEventSource {
                                 "created_at": {
                                     "gte": from_str,
                                     "lte": to_str,
-                                },
-                                "_id": {
-                                    "gte": start_id
+                                }
+                            }
+                        },
+                        {
+                            "range": {
+                                "id": {
+                                    "gte": self.current_id,
                                 }
                             }
                         }
@@ -198,6 +200,7 @@ impl DSAEventSource {
             .collect::<Result<_, _>>()?;
 
         self.buffer = new_buffer;
+        self.current_id = self.buffer.back().unwrap().1.id + 1;
         Ok(())
     }
 }
@@ -211,6 +214,7 @@ pub struct DSAEventSource {
     pagesize: usize,
     analysis: Vec<AnalysisType>,
     buffer: VecDeque<(Rfc3339Timestamp, DSARecordConverted)>,
+    current_id: u64,
 }
 
 impl DSAEventSource {
@@ -229,6 +233,7 @@ impl DSAEventSource {
             pagesize,
             analysis,
             buffer: VecDeque::new(),
+            current_id: 0,
         }
     }
 }
