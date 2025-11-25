@@ -79,11 +79,11 @@ pub(crate) enum CsvDelay {
 pub(crate) fn run_monitor(
     source_config: DataSourceConfig,
     ir: RtLolaMir,
-    shutdown_signal: Arc<AtomicBool>,
+    shutdown_signal: &Arc<AtomicBool>,
     sink: VisSink,
 ) {
     match source_config {
-        DataSourceConfig::Csv { path, delay } => run_csv(path, delay, ir, shutdown_signal, sink),
+        DataSourceConfig::Csv { path, delay } => run_csv(path, delay, ir, &shutdown_signal, sink),
         DataSourceConfig::EuApi {
             pagesize,
             from,
@@ -91,7 +91,16 @@ pub(crate) fn run_monitor(
             analysis,
             key,
         } => {
-            run_api(pagesize, from, to, analysis, key, ir, shutdown_signal, sink);
+            run_api(
+                pagesize,
+                from,
+                to,
+                analysis,
+                key,
+                ir,
+                &shutdown_signal,
+                sink,
+            );
         }
         DataSourceConfig::Tcp { .. } => todo!(),
     }
@@ -101,7 +110,7 @@ pub(crate) fn run_csv(
     path: PathBuf,
     delay: CsvDelay,
     ir: RtLolaMir,
-    shutdown_signal: Arc<AtomicBool>,
+    shutdown_signal: &Arc<AtomicBool>,
     mut sink: VisSink,
 ) {
     let mut csv: CsvEventSource<AbsoluteFloat> =
@@ -142,7 +151,7 @@ pub(crate) fn run_api(
     analysis: AnalysisSelection,
     key: String,
     ir: RtLolaMir,
-    shutdown_signal: Arc<AtomicBool>,
+    shutdown_signal: &Arc<AtomicBool>,
     mut sink: VisSink,
 ) {
     from.push_str("T00:00:00Z");

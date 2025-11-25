@@ -101,15 +101,8 @@ struct DSAHits {
 #[derive(Deserialize, Debug)]
 #[serde(untagged)]
 enum DSAResponse {
-    Data {
-        took: usize,
-        timed_out: bool,
-        num_reduce_phases: usize,
-        hits: DSAHits,
-    },
-    Message {
-        message: String,
-    },
+    Data { hits: DSAHits },
+    Message { message: String },
     Other(Value),
 }
 
@@ -200,7 +193,9 @@ impl DSAEventSource {
             .collect::<Result<_, _>>()?;
 
         self.buffer = new_buffer;
-        self.current_id = self.buffer.back().unwrap().1.id + 1;
+        if let Some((_, record)) = self.buffer.back() {
+            self.current_id = record.id + 1;
+        }
         Ok(())
     }
 }
