@@ -396,6 +396,7 @@ impl VerdictsSink<Incremental, AbsoluteRfc> for VisSink {
 
     fn sink(&mut self, verdict: VisRecord) -> Result<Self::Return, Self::Error> {
         if !verdict.updates.is_empty() {
+            println!("sending update: {:?}", &verdict.updates);
             self.handle.emit("vis_update", verdict).unwrap();
         }
         Ok(())

@@ -21,7 +21,7 @@ use rtlola_io_plugins::{
     },
     outputs::{Incremental, VerdictsSink},
     rtlola_frontend::RtLolaMir,
-    time::{AbsoluteFloat, AbsoluteRfc},
+    time::{AbsoluteFloat, AbsoluteRfc, TimeRepresentation},
 };
 use rtlola_streamir_interpreter::config::builder::ConfigBuilder;
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,7 @@ pub(crate) enum DataSourceConfig {
     Csv {
         path: PathBuf,
         delay: CsvDelay,
+        time_format: CsvTimeFormat,
     },
     EuApi {
         pagesize: usize,
@@ -76,6 +77,12 @@ pub(crate) enum CsvDelay {
     Uniform { duration: u64 },
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub(crate) enum CsvTimeFormat {
+    AbsoluteRfc,
+    AbsoluteFloat,
+}
+
 pub(crate) fn run_monitor(
     source_config: DataSourceConfig,
     ir: RtLolaMir,
@@ -83,7 +90,18 @@ pub(crate) fn run_monitor(
     sink: VisSink,
 ) {
     match source_config {
-        DataSourceConfig::Csv { path, delay } => run_csv(path, delay, ir, &shutdown_signal, sink),
+        DataSourceConfig::Csv {
+            path,
+            delay,
+            time_format,
+        } => match time_format {
+            CsvTimeFormat::AbsoluteFloat => {
+                run_csv::<AbsoluteFloat>(path, delay, ir, &shutdown_signal, sink)
+            }
+            CsvTimeFormat::AbsoluteRfc => {
+                run_csv::<AbsoluteRfc>(path, delay, ir, &shutdown_signal, sink)
+            }
+        },
         DataSourceConfig::EuApi {
             pagesize,
             from,
@@ -106,39 +124,39 @@ pub(crate) fn run_monitor(
     }
 }
 
-pub(crate) fn run_csv(
+pub(crate) fn run_csv<T: TimeRepresentation>(
     path: PathBuf,
     delay: CsvDelay,
     ir: RtLolaMir,
     shutdown_signal: &Arc<AtomicBool>,
     mut sink: VisSink,
 ) {
-    let mut csv: CsvEventSource<AbsoluteFloat> =
+    let mut csv: CsvEventSource<T> =
         CsvEventSource::setup(None, CsvInputSourceKind::File(path), &ir).unwrap();
 
     let mut monitor = ConfigBuilder::new()
         .with_ir(ir)
         .unwrap()
-        .offline::<AbsoluteFloat>()
+        .offline::<T>()
         .with_mapped_events()
         .with_verdict::<Incremental>()
         .output_time::<AbsoluteRfc>()
+        .optimize_all()
+        .unwrap()
         .build()
         .monitor_with_data(csv.init_data().unwrap())
         .unwrap();
 
-    let mut last_time = Duration::new(0, 0);
     while let Some((event, ts)) = csv.next_event().unwrap() {
         match delay {
             CsvDelay::None => {}
-            CsvDelay::TimeColumn => thread::sleep(ts - last_time),
+            CsvDelay::TimeColumn => todo!(),
             CsvDelay::Uniform { duration } => thread::sleep(Duration::from_millis(duration)),
         }
         if shutdown_signal.load(Ordering::Relaxed) {
             println!("Stopping csv loader");
             return;
         }
-        last_time = ts;
         let verdict = monitor.accept_event(event, ts).unwrap();
         sink.sink_verdicts(verdict).unwrap();
     }
@@ -172,6 +190,8 @@ pub(crate) fn run_api(
         .output_time::<AbsoluteRfc>()
         .with_mapped_events()
         .with_verdict::<Incremental>()
+        .optimize_all()
+        .unwrap()
         .build()
         .monitor_with_data(event_source.init_data().unwrap())
         .unwrap();

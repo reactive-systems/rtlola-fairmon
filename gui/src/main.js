@@ -279,11 +279,13 @@ start_btn.addEventListener("click", () => {
       );
       delay = { type: "Uniform", duration };
     }
+    let time_format = document.getElementById("traceTimeFormat").value;
 
     sourceConfig = {
       type: "Csv",
       path,
       delay,
+      time_format
     };
   } else if (activeTab == "tab1-tab") {
     let from = document.getElementById("APIfrom").value;
