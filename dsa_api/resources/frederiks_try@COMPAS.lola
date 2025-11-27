@@ -1,0 +1,24 @@
+input event : String
+input id : Int64
+input race : String
+input score : Int64
+
+output score(user, race)
+  spawn with (id, race)
+  eval when user == id with score
+  close @Local(2y)
+
+output recidivism(user)
+  spawn with id
+  eval when user == id && event == "RECIDIVISM" with true
+  close @Local(2y)
+
+output event(user, race)
+  spawn with (id, race)
+  eval @Local(2y) with (score(user, race).hold(or: unreachable), recidivism(user).hold(or: false))
+
+output tp_ratio(race)
+  eval @Global(1d) with event.prob(of: (u, r) => event(u, r).0 > 6 && event(u, r).1, given (u, r) => r == race)
+
+output fp_ratio(race)
+  eval @Global(1d) with event.prob(of: (u, r) => event(u, r).0 > 6 && !event(u, r).1, given (u, r) => r == race)
