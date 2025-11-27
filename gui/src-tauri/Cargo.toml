@@ -22,9 +22,9 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rtlola-io-plugins = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "development", features= ["csv_plugin", "serde"] }
-rtlola-interpreter-macros = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "development" }
-rtlola-streamir-interpreter = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/rtlola-streamir.git", branch = "all_aggregation" }
+rtlola-io-plugins = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "time_duration", features= ["csv_plugin", "serde"] }
+rtlola-interpreter-macros = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "time_duration" }
+rtlola-streamir-interpreter = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/rtlola-streamir.git", branch = "time_duration" }
 itertools = "0.14.0"
 tauri-plugin-dialog = "2"
 

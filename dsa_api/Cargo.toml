@@ -10,11 +10,11 @@ path = "src/bin/main.rs"
 [dependencies]
 anyhow = "1.0.97"
 clap = { version = "4.5.32", features = ["derive"] }
-rtlola-io-plugins = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "development", features = [
+rtlola-io-plugins = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "time_duration", features = [
     "csv_plugin",
 ] }
-rtlola-interpreter = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "development" }
-rtlola-interpreter-macros = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "development" }
+rtlola-interpreter = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "time_duration" }
+rtlola-interpreter-macros = { git = "ssh://git@projects.cispa.saarland/group-finkbeiner/tools/RTLola/RTLola-Interpreter.git", branch = "time_duration" }
 chrono = "0.4.41"
 clap-file = "0.2.0"
 humantime = "2.3.0"

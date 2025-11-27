@@ -4,9 +4,33 @@ input content_language: String
 input automated_decision: String
 input automated_detection: String
 input platform_name: String
-input application_date: Int64
+input application_date_unix: Int64
 input created_at_unix: Int64
 
 output automation (p, dec, det)
     spawn with (platform_name, automated_decision, automated_detection)
-    eval @1d with prob(of: automated_decision == dec, given: automated_detection == det)
+    eval with prob(of: automated_decision == dec, given: automated_detection == det)
+
+output automation_plot(p, dec, det)
+    spawn with (platform_name, automated_decision, automated_detection)
+    eval @60s with automation(p, dec, det).hold(or: 0.0)
+
+#[plot]
+output tiktok(dec, det)
+    spawn with (automated_decision, automated_detection)
+    eval @60s with automation_plot("TikTok", dec, det).hold(or: 0.0)
+
+#[plot]
+output shopify(dec, det)
+    spawn with (automated_decision, automated_detection)
+    eval @60s with automation_plot("Shopify", dec, det).hold(or: 0.0)
+
+#[plot]
+output idealo(dec, det)
+    spawn with (automated_decision, automated_detection)
+    eval @60s with automation_plot("Idealo", dec, det).hold(or: 0.0)
+
+#[plot]
+output ebay(dec, det)
+    spawn with (automated_decision, automated_detection)
+    eval @60s with automation_plot("eBay", dec, det).hold(or: 0.0)

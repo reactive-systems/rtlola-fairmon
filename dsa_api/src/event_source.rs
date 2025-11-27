@@ -17,6 +17,7 @@ pub struct DSARecord {
     created_at: String,
     content_language: Option<String>,
     automated_decision: String,
+    automated_detection: bool,
     platform_name: String,
     application_date: String,
 }
@@ -26,10 +27,12 @@ pub struct DSARecordConverted {
     id: u64,
     created_at: String,
     created_at_unix: u64,
+    application_date: String,
+    application_date_unix: u64,
     content_language: Option<String>,
     automated_decision: String,
+    automated_detection: bool,
     platform_name: String,
-    application_date_unix: u64,
 }
 
 fn to_unix(ts: &str) -> Result<u64, DSAError> {
@@ -47,19 +50,20 @@ impl DSARecord {
             created_at,
             content_language,
             automated_decision,
+            automated_detection,
             platform_name,
             application_date,
         } = self;
 
-        let created_at_unix = to_unix(&created_at)?;
-
         Ok(DSARecordConverted {
-            id: id,
-            created_at: created_at,
-            created_at_unix: created_at_unix,
+            id,
+            created_at_unix: to_unix(&created_at)?,
+            created_at,
             application_date_unix: to_unix(&application_date)?,
+            application_date,
             content_language: content_language,
-            automated_decision: automated_decision,
+            automated_decision,
+            automated_detection,
             platform_name: platform_name,
         })
     }

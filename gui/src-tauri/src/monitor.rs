@@ -305,6 +305,7 @@ fn parse_float(v: Value) -> f64 {
         Value::Str(_) | Value::Bytes(_) | Value::Decimal(_) => {
             panic!("not supported")
         }
+        Value::Time(_) | Value::Duration(_) => unimplemented!(),
         Value::None => unreachable!(),
     }
 }
