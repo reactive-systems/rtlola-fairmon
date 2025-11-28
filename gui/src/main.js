@@ -43,14 +43,32 @@ function init_plots(config) {
       console.log("unsupported plot type");
     }
 
-    const layout = {
+    let layout = {
       title: { text: plot.name },
       // xaxis: { title: { text: "Time" }},
       // yaxis: { title: { text: plot.name }},
       autosize: true,
       showlegend: true,
       margin: { l: 30, r: 20, t: 45, b: 25 },
+      shapes: []
     };
+
+    if (plot.threshold) {
+      console.log(plot.threshold);
+      layout.shapes.push({
+        type: 'line',
+        xref: 'paper',
+        x0: 0,
+        x1: 1,
+        y0: plot.threshold,
+        y1: plot.threshold,
+        line: {
+          color: 'rgb(100,100,100)',
+          width: 2,
+          dash: 'dot'
+        }
+      });
+    }
 
     Plotly.newPlot(plotDiv.id, traces, layout);
     i += 1;
@@ -84,7 +102,6 @@ function update_unparameterized(plot_id, series_id, value, ts) {
   let plot_divs = document.getElementById("plots");
   let plot_div = plot_divs.children[plot_id];
   let retain = get_retain(plot_id);
-  console.log(retain);
   Plotly.extendTraces(
     plot_div.id,
     { x: [[ts]], y: [[value]] },
@@ -107,13 +124,33 @@ function update_parameterized(plot_id, instance, value, ts) {
       name: instance.toString(),
     });
   }
-  console.log("here", parameterized_mapping[plot_id]);
   Plotly.extendTraces(
     plot_div,
     { x: [[ts]], y: [[value]] },
     [parameterized_mapping[plot_id].get(instance)],
     retain
   );
+}
+
+function update_trigger(plot_id, trigger_id, ts) {
+  let plot_divs = document.getElementById("plots");
+  let plot_div = plot_divs.children[plot_id];
+
+  let vline = {
+    type: 'line',
+    yref: 'paper',
+    x0: ts,
+    x1: ts,
+    y0: 0,
+    y1: 1,
+    layer: 'below',
+    line: { color: "rgba(255,0,0,0.3)", width: 2 }
+  };
+
+  let shapes = plot_div.layout.shapes;
+  shapes.push(vline);
+
+  Plotly.update(plot_div, {}, { shapes });
 }
 
 listen("init_plots", ({ payload }) => {
@@ -133,6 +170,10 @@ listen("vis_update", ({ payload }) => {
       let instance = update.param_str;
       let value = update.value;
       update_parameterized(plot_id, instance, value, ts);
+    } else if (update.type === "Trigger") {
+      let plot_id = update.plot_id;
+      let trigger_id = update.trigger_id;
+      update_trigger(plot_id, trigger_id, ts);
     } else {
       console.log("unsupported update kind", update.type);
     }

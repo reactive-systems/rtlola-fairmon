@@ -1,17 +1,15 @@
-use std::sync::mpsc::Receiver;
-use std::{collections::HashMap, convert::Infallible, thread};
+use std::{collections::HashMap, convert::Infallible};
 
 use itertools::Either;
 use itertools::Itertools;
-use rtlola_interpreter_macros::ValueFactory;
-use rtlola_io_plugins::inputs::Event;
+use rtlola_io_plugins::rtlola_frontend::mir::OutputKind;
 use rtlola_io_plugins::rtlola_frontend::mir::OutputReference;
 use rtlola_io_plugins::rtlola_frontend::RtLolaMir;
 use rtlola_io_plugins::time::AbsoluteRfc;
 use rtlola_io_plugins::value::Value;
 use rtlola_io_plugins::{
     outputs::{factory::VerdictFactory, Change, Incremental, VerdictsSink},
-    time::{RelativeFloat, TimeRepresentation},
+    time::TimeRepresentation,
 };
 use serde::Deserialize;
 use serde::Serialize;
@@ -40,6 +38,8 @@ pub struct PlotConfig<M> {
     height: f64,
     name: String,
     retention_strategy: RetentionStrategy,
+    triggers: Vec<usize>,
+    threshold: Option<f64>,
 }
 
 impl PlotConfig<ParameterizedPlotConfig> {
@@ -55,6 +55,8 @@ impl From<PlotConfig<UnparameterizedPlotConfig>> for PlotConfig<PlotMode> {
             height: value.height,
             name: value.name,
             retention_strategy: value.retention_strategy,
+            triggers: value.triggers,
+            threshold: None,
         }
     }
 }
@@ -80,6 +82,8 @@ impl From<PlotConfig<ParameterizedPlotConfig>> for PlotConfig<PlotMode> {
             height: value.height,
             name: value.name,
             retention_strategy: value.retention_strategy,
+            triggers: value.triggers,
+            threshold: None,
         }
     }
 }
@@ -116,6 +120,8 @@ impl<M> PlotConfig<M> {
             height: 300.0,
             name: name.into(),
             retention_strategy: RetentionStrategy::None,
+            triggers: Vec::new(),
+            threshold: None,
         }
     }
     pub fn set_height(mut self, height: f64) -> Self {
@@ -132,6 +138,16 @@ impl<M> PlotConfig<M> {
         self.retention_strategy = RetentionStrategy::Duration { duration };
         self
     }
+
+    pub fn add_trigger(mut self, trigger_idx: usize) -> Self {
+        self.triggers.push(trigger_idx);
+        self
+    }
+
+    pub fn set_threshold(mut self, threshold: f64) -> Self {
+        self.threshold = Some(threshold);
+        self
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -141,7 +157,7 @@ struct UnparameterizedLineConfig {
 }
 
 impl VisConfig {
-    pub fn sink(self, handle: AppHandle) -> VisSink {
+    pub fn sink(self, handle: AppHandle, ir: &RtLolaMir) -> VisSink {
         let (unparam_line_indices, param_plot_indices): (Vec<_>, _) = self
             .plots
             .iter()
@@ -169,9 +185,37 @@ impl VisConfig {
 
         let unparam_line_indices = unparam_line_indices.into_iter().flatten().collect();
 
+        let trigger_indices = self
+            .plots
+            .iter()
+            .enumerate()
+            .flat_map(|(i, plot)| {
+                plot.triggers.iter().map(move |trigger_idx| {
+                    (
+                        (*trigger_idx, ir.triggers[*trigger_idx].output_reference),
+                        i,
+                    )
+                })
+            })
+            .fold(
+                HashMap::<_, Vec<_>>::new(),
+                |mut map, (trigger_idx, plot_id)| {
+                    assert!(
+                        matches!(trigger_idx.1, OutputReference::Unparameterized(_)),
+                        "currently only unparameterized triggers are supported"
+                    );
+                    map.entry(trigger_idx).or_default().push(plot_id);
+                    map
+                },
+            )
+            .into_iter()
+            .map(|((trigger_idx, sr), plots)| (sr, (trigger_idx, plots)))
+            .collect();
+
         let factory = VisFactory {
             unparam_line_indices,
             param_plot_indices,
+            trigger_indices,
         };
 
         VisSink { factory, handle }
@@ -182,7 +226,6 @@ impl VisConfig {
         for output in mir.outputs() {
             if let Some(plot) = output.tags.get("plot") {
                 let plot_name = plot.as_ref().unwrap_or(&output.name);
-
                 match output.reference {
                     OutputReference::Unparameterized(_) => {
                         if !plots.contains_key(&plot_name) {
@@ -198,16 +241,24 @@ impl VisConfig {
                         }
 
                         let plot = plots.get_mut(&plot_name).unwrap();
-                        match &mut plot.mode {
-                            PlotMode::Unparameterized(plot) => {
-                                plot.lines.push(UnparameterizedLineConfig {
-                                    name: output.name.clone(),
-                                    source: output.reference,
-                                })
+
+                        match output.kind {
+                            OutputKind::NamedOutput(_) => {
+                                match &mut plot.mode {
+                                    PlotMode::Unparameterized(plot) => {
+                                        plot.lines.push(UnparameterizedLineConfig {
+                                            name: output.name.clone(),
+                                            source: output.reference,
+                                        })
+                                    }
+                                    PlotMode::Parameterized(_) => panic!(
+                                        "Attempted to mix unparameterized and parameterized in the same plot"
+                                    ),
+                                }
+                            },
+                            OutputKind::Trigger(idx) => {
+                                plot.triggers.push(idx);
                             }
-                            PlotMode::Parameterized(_) => panic!(
-                                "Attempted to mix unparameterized and parameterized in the same plot"
-                            ),
                         }
                     }
                     OutputReference::Parameterized(_) => {
@@ -257,6 +308,12 @@ impl VisConfig {
                         duration: retain_duration,
                     };
                 }
+
+                if let Some(threshold) = output.tags.get("threshold") {
+                    let threshold = threshold.as_ref().expect("threshold mut have a value");
+                    let threshold: f64 = threshold.parse().expect("threshold must be a number");
+                    plot.threshold = Some(threshold);
+                }
             }
         }
 
@@ -270,6 +327,8 @@ impl VisConfig {
 pub struct VisFactory {
     unparam_line_indices: HashMap<usize, (usize, usize)>,
     param_plot_indices: HashMap<usize, usize>,
+    /// maps output reference to trigger reference and a set of plot indices
+    trigger_indices: HashMap<OutputReference, (usize, Vec<usize>)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -291,6 +350,10 @@ enum PlotUpdate {
         param: Vec<Value>,
         param_str: String,
         value: f64,
+    },
+    Trigger {
+        plot_id: usize,
+        trigger_id: usize,
     },
 }
 
@@ -321,60 +384,70 @@ impl VerdictFactory<Incremental, AbsoluteRfc> for VisFactory {
         ts: <AbsoluteRfc as TimeRepresentation>::InnerTime,
     ) -> Result<Self::Record, Self::Error> {
         let ts = ts.to_string();
-        let updates = rec
-            .0
-            .into_iter()
-            .flat_map(|(sr, changes)| match sr {
-                OutputReference::Unparameterized(idx) => {
-                    let Some(&(plot_id, line_id)) = self.unparam_line_indices.get(&idx) else {
-                        return vec![];
-                    };
-                    let Some(v) = changes.into_iter().find_map(|change| match change {
-                        Change::Value(values, value) => {
-                            assert!(values.is_none(), "is unparameterized");
-                            Some(value)
-                        }
-                        Change::Spawn(_) | Change::Close(_) => None,
-                    }) else {
-                        return vec![];
-                    };
-
-                    let v: f64 = parse_float(v);
-
-                    vec![PlotUpdate::UnparamValue {
-                        plot_id,
-                        line_id,
-                        value: v,
-                    }]
-                }
-                OutputReference::Parameterized(idx) => {
-                    let Some(&plot_id) = self.param_plot_indices.get(&idx) else {
-                        return vec![];
-                    };
-
-                    changes
-                        .into_iter()
-                        .filter_map(|change| match change {
-                            Change::Value(parameter, v) => {
-                                assert!(parameter.is_some(), "is parameterized");
-                                let value: f64 = parse_float(v);
-                                Some((parameter.unwrap(), value))
+        let updates =
+            rec.0
+                .into_iter()
+                .flat_map(|(sr, changes)| match sr {
+                    OutputReference::Unparameterized(idx) => {
+                        let Some(v) = changes.into_iter().find_map(|change| match change {
+                            Change::Value(values, value) => {
+                                assert!(values.is_none(), "is unparameterized");
+                                Some(value)
                             }
                             Change::Spawn(_) | Change::Close(_) => None,
-                        })
-                        .map(|(param, value)| {
-                            let param_str = format_param(&param);
-                            PlotUpdate::ParamValue {
-                                plot_id,
-                                param,
-                                param_str,
-                                value,
-                            }
-                        })
-                        .collect()
-                }
-            })
-            .collect();
+                        }) else {
+                            return vec![];
+                        };
+
+                        self.trigger_indices
+                            .get(&sr)
+                            .into_iter()
+                            .flat_map(|(trigger_id, plot_ids)| {
+                                plot_ids.iter().map(|&plot_id| PlotUpdate::Trigger {
+                                    plot_id,
+                                    trigger_id: *trigger_id,
+                                })
+                            })
+                            .chain(self.unparam_line_indices.get(&idx).map(
+                                |&(plot_id, line_id)| {
+                                    let v: f64 = parse_float(v);
+                                    PlotUpdate::UnparamValue {
+                                        plot_id,
+                                        line_id,
+                                        value: v,
+                                    }
+                                },
+                            ))
+                            .collect()
+                    }
+                    OutputReference::Parameterized(idx) => {
+                        let Some(&plot_id) = self.param_plot_indices.get(&idx) else {
+                            return vec![];
+                        };
+
+                        changes
+                            .into_iter()
+                            .filter_map(|change| match change {
+                                Change::Value(parameter, v) => {
+                                    assert!(parameter.is_some(), "is parameterized");
+                                    let value: f64 = parse_float(v);
+                                    Some((parameter.unwrap(), value))
+                                }
+                                Change::Spawn(_) | Change::Close(_) => None,
+                            })
+                            .map(|(param, value)| {
+                                let param_str = format_param(&param);
+                                PlotUpdate::ParamValue {
+                                    plot_id,
+                                    param,
+                                    param_str,
+                                    value,
+                                }
+                            })
+                            .collect()
+                    }
+                })
+                .collect();
         Ok(VisRecord { ts, updates })
     }
 }
@@ -397,7 +470,6 @@ impl VerdictsSink<Incremental, AbsoluteRfc> for VisSink {
 
     fn sink(&mut self, verdict: VisRecord) -> Result<Self::Return, Self::Error> {
         if !verdict.updates.is_empty() {
-            println!("sending update: {:?}", &verdict.updates);
             self.handle.emit("vis_update", verdict).unwrap();
         }
         Ok(())

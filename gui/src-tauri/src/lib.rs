@@ -48,7 +48,7 @@ async fn run_monitor_cmd(
 
     let signal = state.shutdown_signal.clone();
     thread::spawn(move || {
-        let sink = config.sink(app_handle);
+        let sink = config.sink(app_handle, &mir);
         run_monitor(source_config, mir, &signal, sink);
         println!("stopped loading data");
         signal.store(false, Ordering::Relaxed);

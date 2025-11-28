@@ -93,18 +93,7 @@
           </div>
 
           <div class="mb-3">
-            <label class="form-label d-block">Analysis</label>
-
-            <div class="form-check">
-              <input
-                class="form-check-input"
-                type="checkbox"
-                name="analysis"
-                value="full"
-                id="APIanalysisFull"
-              />
-              <label class="form-check-label" for="analysisFull">Full</label>
-            </div>
+            <label class="form-label d-block">Server-Side Filtering</label>
 
             <div class="form-check">
               <input
@@ -115,7 +104,7 @@
                 id="APIanalysisDecision"
               />
               <label class="form-check-label" for="analysisDecision"
-                >Decision</label
+                >Require Decision</label
               >
             </div>
 
@@ -133,7 +122,7 @@
                   id="APIanalysisLanguage"
                 />
                 <label class="form-check-label" for="analysisLanguage"
-                  >Language</label
+                  >Filter Language</label
                 >
               </div>
 
@@ -171,6 +160,53 @@
                     <a class="dropdown-item" data-value="IT" href="#"
                       >Italian</a
                     >
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- PLATFORM ROW (side-by-side layout) -->
+            <div
+              class="d-flex align-items-center gap-2 position-relative"
+              style="width: 100%"
+            >
+              <div class="form-check">
+                <input
+                  class="form-check-input"
+                  type="checkbox"
+                  name="analysis"
+                  value="language"
+                  id="APIanalysisPlatform"
+                />
+                <label class="form-check-label" for="APIanalysisPlatform"
+                  >Filter Platform</label
+                >
+              </div>
+
+              <div class="flex-grow-1 position-relative">
+                <div
+                  id="tagBox"
+                  class="tagbox"
+                  style="pointer-events: none; opacity: 0.5"
+                >
+                  <!-- dynamic tags -->
+                </div>
+
+                <ul
+                  id="APIplatformDropdown"
+                  class="dropdown-menu"
+                  style="position: absolute; top: 100%; left: 0; z-index: 1000"
+                >
+                  <li>
+                    <a class="dropdown-item" href="#"
+                      >TikTok</a
+                    >
+                  </li>
+                  <li>
+                    <a class="dropdown-item" data-value="DE" href="#">Facebook</a>
+                  </li>
+                  <li>
+                    <a class="dropdown-item" data-value="FR" href="#">Instagram</a>
                   </li>
                 </ul>
               </div>
