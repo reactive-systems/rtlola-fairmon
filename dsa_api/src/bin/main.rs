@@ -1,13 +1,14 @@
 use anyhow::anyhow;
 use humantime::parse_rfc3339_weak;
 use rtlola_dsa::analysis::AnalysisType;
-use rtlola_dsa::event_source::{DSAEventSource, DSARecordConverted};
-use rtlola_interpreter::{
-    ConfigBuilder,
-    rtlola_frontend::{self},
-};
-use rtlola_io_plugins::outputs::TotalIncremental;
+use rtlola_dsa::event_source::{DSAError, DSAEventSource, DSARecord};
+use rtlola_io_plugins::outputs::log_printer::LogPrinter;
+use rtlola_io_plugins::outputs::{TotalIncremental, log_printer};
+use rtlola_io_plugins::rtlola_frontend::{ParserConfig, parse};
 use rtlola_io_plugins::time::AbsoluteRfc;
+use rtlola_streamir_interpreter::config::builder::ConfigBuilder;
+use std::thread;
+use std::time::Duration;
 use std::{
     fs::File,
     io::{BufWriter, Write, stderr, stdout},
@@ -20,10 +21,7 @@ use rtlola_io_plugins::{
         EventSource,
         csv_plugin::{CsvEventSource, CsvRecord},
     },
-    outputs::{
-        VerbosityAnnotations, VerdictsSink,
-        csv_plugin::{CsvVerbosity, CsvVerdictSink},
-    },
+    outputs::{VerbosityAnnotations, VerdictsSink},
 };
 
 #[derive(Parser)]
@@ -133,13 +131,13 @@ enum Verbosity {
     Public,
 }
 
-impl From<Verbosity> for CsvVerbosity {
+impl From<Verbosity> for log_printer::Verbosity {
     fn from(value: Verbosity) -> Self {
         match value {
-            Verbosity::Streams => CsvVerbosity::Streams,
-            Verbosity::Outputs => CsvVerbosity::Outputs,
-            Verbosity::Silent => CsvVerbosity::Silent,
-            Verbosity::Public => CsvVerbosity::Public,
+            Verbosity::Outputs => log_printer::Verbosity::Outputs,
+            Verbosity::Silent => log_printer::Verbosity::Silent,
+            Verbosity::Public => log_printer::Verbosity::Public,
+            Verbosity::Streams => log_printer::Verbosity::Streams,
         }
     }
 }
@@ -166,28 +164,32 @@ fn main() -> anyhow::Result<()> {
                         .map_err(|e| anyhow!("Could not parse to timestamp: {e}"))
                 })
                 .transpose()?;
-            let ir = rtlola_frontend::parse(&rtlola_frontend::ParserConfig::from_path(spec)?)?;
+            let ir = parse(&ParserConfig::from_path(spec)?)?;
             let mut event_source = CsvEventSource::<AbsoluteRfc>::setup(
                 None,
                 rtlola_io_plugins::inputs::csv_plugin::CsvInputSourceKind::File(path),
                 &ir,
             )
             .map_err(|e| anyhow!(e.to_string()))?;
+
+            let annotations = VerbosityAnnotations::new(&ir)?;
+            let mut verdict_sink =
+                LogPrinter::<AbsoluteRfc, termcolor::Ansi<_>>::new_with_annotations(
+                    verbosity.into(),
+                    &ir,
+                    annotations,
+                )
+                .map_err(|e| anyhow!(e))?
+                .sink(output.try_into_writer()?);
+
             let mut monitor = ConfigBuilder::new()
-                .with_ir(ir)
+                .with_ir(ir)?
                 .offline::<AbsoluteRfc>()
                 .with_mapped_events::<CsvRecord>()
                 .with_verdict::<TotalIncremental>()
                 .output_time::<AbsoluteRfc>()
+                .build()
                 .monitor_with_data(event_source.init_data()?)?;
-            let annotations = VerbosityAnnotations::new(monitor.ir())?;
-            let mut verdict_sink = CsvVerdictSink::<AbsoluteRfc, _>::for_verbosity(
-                monitor.ir(),
-                output.try_into_writer()?,
-                verbosity.into(),
-                annotations,
-            )
-            .map_err(|e| anyhow!(e))?;
             while let Some((ev, ts)) = event_source.next_event()? {
                 if let Some(from) = &from {
                     if ts.get_ref() < from {
@@ -217,24 +219,43 @@ fn main() -> anyhow::Result<()> {
             let to = parse_rfc3339_weak(&to)
                 .map_err(|e| anyhow!("Could not parse to timestamp: {e}"))?;
             let mut event_source = DSAEventSource::new(from, to, key, pagesize, analysis);
+
+            let ir = parse(&ParserConfig::from_path(spec)?)?;
+
+            let annotations = VerbosityAnnotations::new(&ir)?;
+            let mut verdict_sink =
+                LogPrinter::<AbsoluteRfc, termcolor::Ansi<_>>::new_with_annotations(
+                    verbosity.into(),
+                    &ir,
+                    annotations,
+                )
+                .map_err(|e| anyhow!(e))?
+                .sink(output.try_into_writer()?);
+
             let mut monitor = ConfigBuilder::new()
-                .spec_file(spec)
+                .with_ir(ir)?
                 .offline::<AbsoluteRfc>()
-                .with_mapped_events::<DSARecordConverted>()
+                .with_mapped_events::<DSARecord>()
                 .with_verdict::<TotalIncremental>()
                 .output_time::<AbsoluteRfc>()
+                .optimize_all()?
+                .build()
                 .monitor()?;
-            let annotations = VerbosityAnnotations::new(monitor.ir())?;
-            let mut verdict_sink = CsvVerdictSink::<AbsoluteRfc, _>::for_verbosity(
-                monitor.ir(),
-                output.try_into_writer()?,
-                verbosity.into(),
-                annotations,
-            )
-            .map_err(|e| anyhow!(e))?;
-            while let Some((ev, ts)) = event_source.next_event()? {
-                let v = monitor.accept_event(ev, ts)?;
-                verdict_sink.sink_verdicts(v)?;
+            loop {
+                let event = event_source.next_event();
+                match event {
+                    Ok(Some((event, ts))) => {
+                        let verdict = monitor.accept_event(event, ts).unwrap();
+                        verdict_sink.sink_verdicts(verdict).unwrap();
+                    }
+                    Ok(None) => {
+                        break;
+                    }
+                    Err(DSAError::TooManyAttempts) => {
+                        thread::sleep(Duration::new(2, 0));
+                    }
+                    Err(other) => panic!("{other}"),
+                }
             }
             Ok(())
         }

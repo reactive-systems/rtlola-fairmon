@@ -1,4 +1,4 @@
-use clap::{Arg, Command, builder::TypedValueParser};
+use clap::{Arg, Command};
 use serde_json::json;
 use std::ffi::OsStr;
 use std::fmt;

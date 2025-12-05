@@ -1,0 +1,21 @@
+import time
+input id: Int64
+input content_language: String
+input automated_decision: String
+input automated_detection: Bool
+input platform_name: String
+input application_date: String
+input created_at: String
+
+output application_date_time := time_from_rfc(application_date)
+output created_at_time := time_from_rfc(created_at)
+
+output delay_per(p)
+    spawn with platform_name
+    eval when platform_name == p
+    with cast<UInt64,Float64>(created_at_time.time_diff(application_date_time).to_days())
+    
+#[plot]
+output avg_delay_per(p)
+    spawn with platform_name
+    eval @1h with delay_per(p).aggregate(over: 1d, using: avg).defaults(to: 0.0)

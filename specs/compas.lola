@@ -1,0 +1,21 @@
+input event : String
+input id : Int64
+input group : String
+input score : Int64
+
+output user_info(user)
+  spawn with id when event == "SCORE"
+  eval when user == id with (score, group)
+  close @Local(730d)
+
+#[plot]
+output tp_rate(r)
+  spawn with group
+  eval when event == "RECIDIVISM" with prob(of: user_info(id).hold(or: (0, "")).0 > 6, given: user_info(id).hold(or: (0, "")).1 == r)
+
+#[plot]
+#[threshold="0.1"]
+output tp_rate_diff @Global(1d) := tp_rate.aggregate(over_instances: all, using: max).defaults(to: 0.0) - tp_rate.aggregate(over_instances: all, using: min).defaults(to: 0.0)
+
+#[plot="tp_rate_diff"]
+trigger tp_rate_diff > 0.1

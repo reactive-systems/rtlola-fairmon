@@ -98,22 +98,67 @@ function get_retain(plot_id) {
   }
 }
 
+const throttles = {};
+
+function enqueue_point(plot_id, series_id, x, y) {
+  if (!throttles[plot_id]) {
+    throttles[plot_id] = {
+      last: 0,
+      x: {},
+      y: {}
+    };
+  }
+  const th = throttles[plot_id];
+
+  if (!th.x[series_id]) {
+    th.x[series_id] = [];
+    th.y[series_id] = [];
+  }
+
+  th.x[series_id].push(x);
+  th.y[series_id].push(y);
+
+  const now = performance.now();
+  if (now - th.last >= 200) {
+    flush(plot_id);
+    th.last = now;
+  }
+}
+
+function flush(plot_id) {
+  const th = throttles[plot_id];
+  if (!th) return;
+
+  const plot_divs = document.getElementById("plots");
+  const plot_div = plot_divs.children[plot_id];
+  const retain = get_retain(plot_id);
+
+  const xs = [];
+  const ys = [];
+  const ids = [];
+
+  for (const k in th.x) {
+    ids.push(Number(k));
+    xs.push(th.x[k]);
+    ys.push(th.y[k]);
+  }
+
+  if (ids.length > 0) {
+    Plotly.extendTraces(plot_div, { x: xs, y: ys }, ids, retain);
+  }
+
+  th.x = {};
+  th.y = {};
+}
+
 function update_unparameterized(plot_id, series_id, value, ts) {
-  let plot_divs = document.getElementById("plots");
-  let plot_div = plot_divs.children[plot_id];
-  let retain = get_retain(plot_id);
-  Plotly.extendTraces(
-    plot_div.id,
-    { x: [[ts]], y: [[value]] },
-    [series_id],
-    retain
-  );
+  enqueue_point(plot_id, series_id, ts, value);
 }
 
 function update_parameterized(plot_id, instance, value, ts) {
   let plot_divs = document.getElementById("plots");
   let plot_div = plot_divs.children[plot_id];
-  let retain = get_retain(plot_id);
+
   if (!parameterized_mapping[plot_id].has(instance)) {
     let new_id = plot_div.data.length;
     parameterized_mapping[plot_id].set(instance, new_id);
@@ -121,15 +166,12 @@ function update_parameterized(plot_id, instance, value, ts) {
       x: [],
       y: [],
       mode: "points+line",
-      name: instance.toString(),
+      name: instance.toString()
     });
   }
-  Plotly.extendTraces(
-    plot_div,
-    { x: [[ts]], y: [[value]] },
-    [parameterized_mapping[plot_id].get(instance)],
-    retain
-  );
+
+  let sid = parameterized_mapping[plot_id].get(instance);
+  enqueue_point(plot_id, sid, ts, value);
 }
 
 function update_trigger(plot_id, trigger_id, ts) {
@@ -235,65 +277,76 @@ select_btn.addEventListener("click", async () => {
 });
 
 // API form
-const tagBox = document.querySelector('#tagBox');
-const langDropdown = document.querySelector('#APIlangDropdown');
-const langCheckbox = document.querySelector('#APIanalysisLanguage');
+function createMultiSelect(opts) {
+  const { checkbox, tagBox, dropdown } = opts;
+  let selected = [];
 
-let selected = [];
+  function refresh() {
+    tagBox.innerHTML = '';
+    selected.forEach(v => {
+      const t = document.createElement('span');
+      t.className = 'tag';
+      t.innerHTML = v.label + '<button data-remove="' + v.value + '">x</button>';
+      tagBox.appendChild(t);
+    });
+  }
 
-function refreshTags() {
-  tagBox.innerHTML = '';
-  selected.forEach(v => {
-    const t = document.createElement('span');
-    t.className = 'tag';
-    t.innerHTML = v.label + '<button data-remove="' + v.value + '">x</button>';
-    tagBox.appendChild(t);
+  function updateState() {
+    if (checkbox.checked) {
+      tagBox.style.pointerEvents = 'auto';
+      tagBox.style.opacity = '1';
+    } else {
+      dropdown.classList.remove('show');
+      tagBox.style.pointerEvents = 'none';
+      tagBox.style.opacity = '0.5';
+    }
+  }
+
+  tagBox.addEventListener('click', e => {
+    if (!checkbox.checked) return;
+    dropdown.classList.toggle('show');
+
+    const remove = e.target.dataset.remove;
+    if (remove) {
+      selected = selected.filter(x => x.value !== remove);
+      refresh();
+    }
   });
+
+  dropdown.addEventListener('click', e => {
+    const v = e.target.dataset.value;
+    if (!v) return;
+    const label = e.target.textContent.trim();
+    if (!selected.find(x => x.value === v)) {
+      selected.push({ value: v, label });
+      refresh();
+    }
+  });
+
+  document.addEventListener('click', e => {
+    if (!tagBox.contains(e.target) && !dropdown.contains(e.target)) {
+      dropdown.classList.remove('show');
+    }
+  });
+
+  checkbox.addEventListener('change', updateState);
+  updateState();
+
+  return selected;
 }
 
-function updateTagBoxState() {
-  if (langCheckbox.checked) {
-    tagBox.style.pointerEvents = 'auto';
-    tagBox.style.opacity = '1';
-  } else {
-    langDropdown.classList.remove('show');
-    tagBox.style.pointerEvents = 'none';
-    tagBox.style.opacity = '0.5';
-  }
-}
-
-tagBox.addEventListener('click', () => {
-  if (!langCheckbox.checked) return;
-  langDropdown.classList.toggle('show');
+let selected_language = createMultiSelect({
+  checkbox: document.querySelector('#APIanalysisLanguage'),
+  tagBox: document.querySelector('#tagBoxLanguage'),
+  dropdown: document.querySelector('#APIlangDropdown')
 });
 
-langDropdown.addEventListener('click', e => {
-  if (!e.target.dataset.value) return;
-  const value = e.target.dataset.value;
-  const label = e.target.textContent.trim();
-
-  if (!selected.find(x => x.value === value)) {
-    selected.push({value, label});
-    refreshTags();
-  }
+let selected_platform = createMultiSelect({
+  checkbox: document.querySelector('#APIanalysisPlatform'),
+  tagBox: document.querySelector('#tagBoxPlatform'),
+  dropdown: document.querySelector('#APIplatformDropdown')
 });
 
-tagBox.addEventListener('click', e => {
-  const remove = e.target.dataset.remove;
-  if (!remove) return;
-  selected = selected.filter(x => x.value !== remove);
-  refreshTags();
-});
-
-document.addEventListener('click', e => {
-  if (!tagBox.contains(e.target) && !langDropdown.contains(e.target)) {
-    langDropdown.classList.remove('show');
-  }
-});
-
-document.querySelectorAll('input[name="analysis"]').forEach(cb => {
-  cb.addEventListener('change', updateTagBoxState);
-});
 
 flatpickr("#APIfrom", {});
 flatpickr("#APIto", {});
@@ -334,9 +387,9 @@ start_btn.addEventListener("click", () => {
     let pagesize = parseInt(document.getElementById("APIpagesize").value, 10);
     let langCheckbox = document.getElementById("APIanalysisLanguage");
     let analysis = {
-      full: document.getElementById("APIanalysisFull").checked,
+      full: true,
       decision: document.getElementById("APIanalysisDecision").checked,
-      languages: langCheckbox.checked ? selected.map(x => x.value): []
+      languages: langCheckbox.checked ? selected_language.map(x => x.value): []
     };
     let key = document.getElementById("APIkey").value;
 
@@ -348,8 +401,6 @@ start_btn.addEventListener("click", () => {
       analysis,
       key
     }
-  } else if (activeTab == "tab2-tab") {
-    // TODO!
   }
 
   console.log(sourceConfig);

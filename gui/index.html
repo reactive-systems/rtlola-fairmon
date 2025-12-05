@@ -33,19 +33,7 @@
             type="button"
             role="tab"
           >
-            AI API
-          </button>
-        </li>
-        <li class="nav-item" role="presentation">
-          <button
-            class="nav-link"
-            id="tab2-tab"
-            data-bs-toggle="tab"
-            data-bs-target="#tab2"
-            type="button"
-            role="tab"
-          >
-            TCP
+            DSA API
           </button>
         </li>
         <li class="nav-item" role="presentation">
@@ -95,7 +83,7 @@
           <div class="mb-3">
             <label class="form-label d-block">Server-Side Filtering</label>
 
-            <div class="form-check">
+            <div class="form-check mb-2">
               <input
                 class="form-check-input"
                 type="checkbox"
@@ -110,7 +98,7 @@
 
             <!-- LANGUAGE ROW (side-by-side layout) -->
             <div
-              class="d-flex align-items-center gap-2 position-relative"
+              class="d-flex align-items-center gap-2 position-relative mb-2"
               style="width: 100%"
             >
               <div class="form-check">
@@ -128,7 +116,7 @@
 
               <div class="flex-grow-1 position-relative">
                 <div
-                  id="tagBox"
+                  id="tagBoxLanguage"
                   class="tagbox"
                   style="pointer-events: none; opacity: 0.5"
                 >
@@ -167,7 +155,7 @@
 
             <!-- PLATFORM ROW (side-by-side layout) -->
             <div
-              class="d-flex align-items-center gap-2 position-relative"
+              class="d-flex align-items-center gap-2 position-relative mb-2"
               style="width: 100%"
             >
               <div class="form-check">
@@ -185,7 +173,7 @@
 
               <div class="flex-grow-1 position-relative">
                 <div
-                  id="tagBox"
+                  id="tagBoxPlatform"
                   class="tagbox"
                   style="pointer-events: none; opacity: 0.5"
                 >
@@ -198,39 +186,30 @@
                   style="position: absolute; top: 100%; left: 0; z-index: 1000"
                 >
                   <li>
-                    <a class="dropdown-item" href="#"
+                    <a class="dropdown-item" data-value="TikTok" href="#"
                       >TikTok</a
                     >
                   </li>
                   <li>
-                    <a class="dropdown-item" data-value="DE" href="#">Facebook</a>
+                    <a class="dropdown-item" data-value="Facebook" href="#">Facebook</a>
                   </li>
                   <li>
-                    <a class="dropdown-item" data-value="FR" href="#">Instagram</a>
+                    <a class="dropdown-item" data-value="Instagram" href="#">Instagram</a>
                   </li>
                 </ul>
               </div>
             </div>
 
-            <div class="d-flex flex-row align-items-center gap-2 mt-3">
+            <div class="d-flex flex-row align-items-center gap-2">
               <label class="form-label flex-shrink-0">API Key</label>
               <input
                 class="form-control flex-grow-1"
+                type="password"
                 name="api key"
                 id="APIkey"
               />
             </div>
           </div>
-        </div>
-
-        <div class="tab-pane fade" id="tab2" role="tabpanel">
-          <label for="tcp_ip" class="form-label">Address:</label>
-          <input
-            type="text"
-            id="tcp_ip"
-            placeholder="127.0.0.1:80"
-            class="ms-3"
-          />
         </div>
 
         <div class="tab-pane fade" id="tab3" role="tabpanel">
@@ -317,16 +296,7 @@
     </div>
 
     <div id="spec_editor_page" class="popup_page spec_editor_page">
-      <div id="spec_editor">
-        input id: UInt input created_at: String input created_at_unix: UInt
-        input content_language: String input automated_decision: String input
-        platform_name: String input application_date_unix: String output
-        count_per_language(p) spawn with content_language eval when
-        content_language == p with count_per_language(p).last(or: 0) + 1 output
-        event_counter @true := event_counter.last(or: 0) + 1 #[plot] output
-        count_per_language_per_day(p) spawn with content_language eval @true
-        when event_counter % 100 == 0 with count_per_language(p).hold(or: 0)
-      </div>
+      <div id="spec_editor"></div>
     </div>
 
     <div id="plots"></div>
