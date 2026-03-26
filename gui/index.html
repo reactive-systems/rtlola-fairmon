@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -18,8 +18,10 @@
       <button id="spec_btn" class="btn btn-secondary me-2">
         Specification
       </button>
-      <button id="start_monitor_btn" class="btn btn-primary">Start</button>
-      <button id="stop_monitor_btn" class="btn btn-primary">Stop</button>
+      <div class="btn-group">
+        <button type="button" id="start_monitor_btn" class="btn btn-primary">Start</button>
+        <button type="button" id="stop_monitor_btn" class="btn btn-primary" disabled>Stop</button>
+      </div>
     </div>
 
     <div id="source_form" class="popup_page">
@@ -191,10 +193,14 @@
                     >
                   </li>
                   <li>
-                    <a class="dropdown-item" data-value="Facebook" href="#">Facebook</a>
+                    <a class="dropdown-item" data-value="Facebook" href="#"
+                      >Facebook</a
+                    >
                   </li>
                   <li>
-                    <a class="dropdown-item" data-value="Instagram" href="#">Instagram</a>
+                    <a class="dropdown-item" data-value="Instagram" href="#"
+                      >Instagram</a
+                    >
                   </li>
                 </ul>
               </div>
@@ -300,5 +306,8 @@
     </div>
 
     <div id="plots"></div>
+
+      <div id="toast-container" class="toast-container position-fixed top-0 end-0 p-3">
+      </div>
   </body>
 </html>

@@ -2,15 +2,14 @@ use std::{collections::HashMap, convert::Infallible};
 
 use itertools::Either;
 use itertools::Itertools;
+use rtlola_io_plugins::outputs::{factory::VerdictFactory, Change, Incremental, VerdictsSink};
 use rtlola_io_plugins::rtlola_frontend::mir::OutputKind;
 use rtlola_io_plugins::rtlola_frontend::mir::OutputReference;
 use rtlola_io_plugins::rtlola_frontend::RtLolaMir;
+use rtlola_io_plugins::time::AbsoluteFloat;
 use rtlola_io_plugins::time::AbsoluteRfc;
+use rtlola_io_plugins::time::OutputTimeRepresentation;
 use rtlola_io_plugins::value::Value;
-use rtlola_io_plugins::{
-    outputs::{factory::VerdictFactory, Change, Incremental, VerdictsSink},
-    time::TimeRepresentation,
-};
 use serde::Deserialize;
 use serde::Serialize;
 use tauri::AppHandle;
@@ -18,7 +17,7 @@ use tauri::Emitter;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VisConfig {
-    plots: Vec<PlotConfig<PlotMode>>,
+    pub(crate) plots: Vec<PlotConfig<PlotMode>>,
 }
 
 impl VisConfig {
@@ -157,7 +156,11 @@ struct UnparameterizedLineConfig {
 }
 
 impl VisConfig {
-    pub fn sink(self, handle: AppHandle, ir: &RtLolaMir) -> VisSink {
+    pub fn sink<T: OutputTimeRepresentation>(
+        self,
+        handle: AppHandle,
+        ir: &RtLolaMir,
+    ) -> VisSink<T> {
         let (unparam_line_indices, param_plot_indices): (Vec<_>, _) = self
             .plots
             .iter()
@@ -216,12 +219,13 @@ impl VisConfig {
             unparam_line_indices,
             param_plot_indices,
             trigger_indices,
+            time: T::default(),
         };
 
         VisSink { factory, handle }
     }
 
-    pub fn parse_tags(mir: &RtLolaMir) -> VisConfig {
+    pub fn parse_tags(mir: &RtLolaMir) -> Result<VisConfig, String> {
         let mut plots: HashMap<&String, PlotConfig<PlotMode>> = HashMap::new();
         for output in mir.outputs() {
             if let Some(plot) = output.tags.get("plot") {
@@ -251,8 +255,8 @@ impl VisConfig {
                                             source: output.reference,
                                         })
                                     }
-                                    PlotMode::Parameterized(_) => panic!(
-                                        "Attempted to mix unparameterized and parameterized in the same plot"
+                                    PlotMode::Parameterized(_) => return Err(
+                                        "Attempted to mix unparameterized and parameterized in the same plot".into()
                                     ),
                                 }
                             },
@@ -263,7 +267,7 @@ impl VisConfig {
                     }
                     OutputReference::Parameterized(_) => {
                         if plots.contains_key(&plot_name) {
-                            panic!("duplicated parameterized plot");
+                            return Err("duplicated parameterized plot".into());
                         }
                         plots.insert(
                             plot_name,
@@ -280,18 +284,22 @@ impl VisConfig {
                 let plot = plots.get_mut(&plot_name).unwrap();
 
                 if let Some(height) = output.tags.get("height") {
-                    let height = height.as_ref().expect("height has to have value");
-                    let height: f64 = height.parse().expect("height should be float");
+                    let height = height
+                        .as_ref()
+                        .ok_or_else(|| "height tag has to have value".to_string())?;
+                    let height: f64 = height
+                        .parse()
+                        .map_err(|e| format!("error parsing height tag: {e}"))?;
                     plot.height = height;
                 }
 
                 if let Some(retain_values) = output.tags.get("retain_values") {
                     let retain_values = retain_values
                         .as_ref()
-                        .expect("retain_values has to have value");
+                        .ok_or_else(|| "retain_values has to have value".to_string())?;
                     let retain_values: usize = retain_values
                         .parse()
-                        .expect("retain_values should be unsigned int");
+                        .map_err(|e| format!("error parsing retain_values tag: {e}"))?;
                     plot.retention_strategy = RetentionStrategy::Values {
                         values: retain_values,
                     };
@@ -300,40 +308,62 @@ impl VisConfig {
                 if let Some(retain_duration) = output.tags.get("retain_duration") {
                     let retain_duration = retain_duration
                         .as_ref()
-                        .expect("retain_duration has to have value");
+                        .ok_or_else(|| "retain_duration has to have value".to_string())?;
                     let retain_duration: f64 = retain_duration
                         .parse()
-                        .expect("retain_duration should be unsigned int");
+                        .map_err(|e| format!("error parsing retain_duration tag: {e}"))?;
                     plot.retention_strategy = RetentionStrategy::Duration {
                         duration: retain_duration,
                     };
                 }
 
                 if let Some(threshold) = output.tags.get("threshold") {
-                    let threshold = threshold.as_ref().expect("threshold mut have a value");
-                    let threshold: f64 = threshold.parse().expect("threshold must be a number");
+                    let threshold = threshold
+                        .as_ref()
+                        .ok_or_else(|| "threshold has to have a value")?;
+                    let threshold: f64 = threshold
+                        .parse()
+                        .map_err(|e| format!("error parsing threshold tag: {e}"))?;
                     plot.threshold = Some(threshold);
                 }
             }
         }
 
-        VisConfig {
+        Ok(VisConfig {
             plots: plots.into_values().collect(),
-        }
+        })
     }
 }
 
 #[derive(Clone, Debug)]
-pub struct VisFactory {
+pub struct VisFactory<T: OutputTimeRepresentation> {
     unparam_line_indices: HashMap<usize, (usize, usize)>,
     param_plot_indices: HashMap<usize, usize>,
     /// maps output reference to trigger reference and a set of plot indices
     trigger_indices: HashMap<OutputReference, (usize, Vec<usize>)>,
+    time: T,
+}
+
+impl<T: OutputTimeRepresentation> VisFactory<T> {
+    fn set_time<T2: OutputTimeRepresentation>(self) -> VisFactory<T2> {
+        let VisFactory {
+            unparam_line_indices,
+            param_plot_indices,
+            trigger_indices,
+            time: _,
+        } = self;
+        VisFactory {
+            unparam_line_indices,
+            param_plot_indices,
+            trigger_indices,
+            time: T2::default(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct VisRecord {
-    ts: String,
+pub struct VisRecord<T> {
+    ts: T,
     updates: Vec<PlotUpdate>,
 }
 
@@ -373,17 +403,36 @@ fn parse_float(v: Value) -> f64 {
     }
 }
 
-impl VerdictFactory<Incremental, AbsoluteRfc> for VisFactory {
-    type Record = VisRecord;
+pub trait DisplayTime {
+    type Ty: Serialize + Clone;
+    fn convert_to_display<T: OutputTimeRepresentation>(time: &mut T, i: T::InnerTime) -> Self::Ty;
+}
+
+impl DisplayTime for AbsoluteRfc {
+    type Ty = String;
+    fn convert_to_display<T: OutputTimeRepresentation>(time: &mut T, i: T::InnerTime) -> Self::Ty {
+        time.to_string(i)
+    }
+}
+
+impl DisplayTime for AbsoluteFloat {
+    type Ty = f64;
+    fn convert_to_display<T: OutputTimeRepresentation>(time: &mut T, i: T::InnerTime) -> Self::Ty {
+        time.convert_from(i).as_secs_f64()
+    }
+}
+
+impl<T: OutputTimeRepresentation + DisplayTime> VerdictFactory<Incremental, T> for VisFactory<T> {
+    type Record = VisRecord<T::Ty>;
 
     type Error = Infallible;
 
     fn get_verdict(
         &mut self,
         rec: Incremental,
-        ts: <AbsoluteRfc as TimeRepresentation>::InnerTime,
+        ts: T::InnerTime,
     ) -> Result<Self::Record, Self::Error> {
-        let ts = ts.to_string();
+        let ts = T::convert_to_display(&mut self.time, ts);
         let updates =
             rec.0
                 .into_iter()
@@ -456,19 +505,28 @@ fn format_param(p: &[Value]) -> String {
     p.iter().map(|p| p.to_string()).join(", ")
 }
 
-pub struct VisSink {
-    factory: VisFactory,
+pub struct VisSink<T: OutputTimeRepresentation = AbsoluteFloat> {
+    factory: VisFactory<T>,
     handle: AppHandle,
 }
 
-impl VerdictsSink<Incremental, AbsoluteRfc> for VisSink {
+impl VisSink {
+    pub fn set_time<T2: OutputTimeRepresentation>(self) -> VisSink<T2> {
+        VisSink {
+            factory: self.factory.set_time::<T2>(),
+            handle: self.handle,
+        }
+    }
+}
+
+impl<T: OutputTimeRepresentation + DisplayTime> VerdictsSink<Incremental, T> for VisSink<T> {
     type Error = Infallible;
 
     type Return = ();
 
-    type Factory = VisFactory;
+    type Factory = VisFactory<T>;
 
-    fn sink(&mut self, verdict: VisRecord) -> Result<Self::Return, Self::Error> {
+    fn sink(&mut self, verdict: VisRecord<T::Ty>) -> Result<Self::Return, Self::Error> {
         if !verdict.updates.is_empty() {
             self.handle.emit("vis_update", verdict).unwrap();
         }

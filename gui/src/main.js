@@ -4,6 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import Plotly from "plotly.js-dist";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "bootstrap";
+import { Toast } from "bootstrap";
 import flatpickr from "flatpickr";
 import "flatpickr/dist/flatpickr.min.css";
 import { editor } from "./editor";
@@ -76,6 +77,8 @@ function init_plots(config) {
 }
 
 function get_retain(plot_id) {
+  const plot_divs = document.getElementById("plots");
+  const plot_div = plot_divs.children[plot_id];
   if (plot_config.plots[plot_id].retention_strategy.type === "None") {
     return null;
   } else if (plot_config.plots[plot_id].retention_strategy.type === "Values") {
@@ -118,10 +121,11 @@ function enqueue_point(plot_id, series_id, x, y) {
   th.x[series_id].push(x);
   th.y[series_id].push(y);
 
-  const now = performance.now();
-  if (now - th.last >= 200) {
-    flush(plot_id);
-    th.last = now;
+  if (!th.timer) {
+    th.timer = setTimeout(() => {
+      flush(plot_id);
+      th.timer = null;
+    }, 200);
   }
 }
 
@@ -200,7 +204,8 @@ listen("init_plots", ({ payload }) => {
 });
 
 listen("vis_update", ({ payload }) => {
-  let ts = new Date(payload.ts);
+  console.log(payload);
+  let ts = typeof payload.ts === "string" ? new Date(payload.ts) : payload.ts;
   for (let update of payload.updates) {
     if (update.type === "UnparamValue") {
       let plot_id = update.plot_id;
@@ -353,7 +358,7 @@ flatpickr("#APIto", {});
 
 // start monitor
 
-start_btn.addEventListener("click", () => {
+start_btn.addEventListener("click", async () => {
   let spec = editor.getValue();
 
   let activeTab = document.querySelector(".nav-link.active").id;
@@ -405,8 +410,54 @@ start_btn.addEventListener("click", () => {
 
   console.log(sourceConfig);
 
-  invoke("run_monitor_cmd", {
-    spec,
-    sourceConfig,
+  try {
+    await invoke("run_monitor_cmd", {
+      spec,
+      sourceConfig,
+    });
+    start_btn.disabled = true;
+    stop_btn.disabled = false;
+  } catch (e) {
+    console.log(e);
+    const [title, msg] = e;
+    showToast(title, msg);
+  };
+});
+
+function showToast(title, message) {
+  const container = document.getElementById("toast-container");
+
+  const toastEl = document.createElement("div");
+  toastEl.className = `toast align-items-center border-0`;
+  toastEl.role = "alert";
+
+  toastEl.innerHTML = `
+    <div class="toast-header text-bg-warning">
+    <strong class="me-auto">${title}</strong>
+    <button class="btn-close me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+    <div class="toast-body">${message}</div>
+  `;
+
+  container.appendChild(toastEl);
+
+  const toast = new Toast(toastEl, {
+    delay: 5000
   });
+
+  toast.show();
+
+  toastEl.addEventListener("hidden.bs.toast", () => {
+    toastEl.remove();
+  });
+}
+
+listen("show-error", ({payload: [title, msg]}) => {
+  showToast(title, msg);
+});
+
+listen("monitor-stopped", () => {
+  console.log("stopped monitor");
+  stop_btn.disabled = true;
+  start_btn.disabled = false;
 });

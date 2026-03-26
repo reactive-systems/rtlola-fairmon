@@ -7,6 +7,7 @@ use std::{
         Arc,
     },
     thread,
+    time::Duration,
 };
 
 use dotenv::dotenv;
@@ -41,16 +42,29 @@ async fn run_monitor_cmd(
     state: State<'_, AppData>,
     spec: String,
     source_config: DataSourceConfig,
-) -> Result<(), ()> {
-    let mir = parse(&ParserConfig::for_string(spec.into())).unwrap();
-    let config = VisConfig::parse_tags(&mir);
+) -> Result<(), (&'static str, String)> {
+    let mir = parse(&ParserConfig::for_string(spec.into()))
+        .map_err(|e| ("Error parsing specification".into(), e.to_string()))?;
+    let config =
+        VisConfig::parse_tags(&mir).map_err(|msg| ("Error parsing visualization tags", msg))?;
+
+    if config.plots.is_empty() {
+        return Err((
+            "No plots configured",
+            "configure at least one stream in the specification for visualization".into(),
+        ));
+    }
+
     app_handle.emit("init_plots", &config).unwrap();
+    thread::sleep(Duration::from_millis(100));
 
     let signal = state.shutdown_signal.clone();
     thread::spawn(move || {
-        let sink = config.sink(app_handle, &mir);
-        run_monitor(source_config, mir, &signal, sink);
-        println!("stopped loading data");
+        let sink = config.sink(app_handle.clone(), &mir);
+        if let Err(e) = run_monitor(source_config, mir, &signal, sink) {
+            app_handle.emit("show-error", e).unwrap();
+        }
+        app_handle.emit("monitor-stopped", ()).unwrap();
         signal.store(false, Ordering::Relaxed);
     });
 
