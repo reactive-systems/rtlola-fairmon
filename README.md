@@ -42,6 +42,42 @@ cargo run --bin rtlola-dsa
 To access the EU Transparency API, an API key is required.
 We refer to the [EU research API](https://transparency.dsa.ec.europa.eu/page/research-api) for more information.
 
-## Specifications
+## Examples
 
-Sample specifications to run with the EU API can be found in the `specs` subdirectory.
+Here we collect examples to try out in FairMon.
+Each section references a specification file, which should be copied into the FairMon IDE, and the configuration of the data source.
+
+### 1. COMPAS
+
+* **Specification**: `specs/compas.lola`
+* **Data Source**: `CSV`
+  * **Trace File**: Select `traces/compas.csv`
+  * **Delay**: `No Delay`
+  * **Time Format**: `Relative Float`
+
+### 2. EU API
+
+If you obtain an API key, you can run the examples with arbitary configuration.
+However, we also provide a trace file that you can use without an API key.
+The following two configurations should produce the same results:
+
+* **Data Source**: `DSA API`
+* * **From**: TODO!
+* * **To**: TODO!
+* * **Page Size**: `50`
+* * **Require Decision**: CHECKED
+* * **Filter Language**: `English`, `German`
+* * **Filter Platform**: `TikTok`, `Facebook`, `Instagram`
+* * **API Key**: Insert you API key here
+---
+* **Data Source**: `CSV`
+  * **Trace File**: Select `traces/moderation.csv`
+  * **Delay**: `No Delay`
+  * **Time Format**: `Absolute Rfc`
+---
+
+We provide the following specifications:
+
+1. `specs/example1.lola`: TODO!
+2. `specs/example2.lola`: TODO!
+3. `specs/example3.lola`: TODO!
