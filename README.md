@@ -2,6 +2,9 @@
 
 ---
 
+![License](https://img.shields.io/badge/License-Apache--2.0-blue)
+![GitHub Release](https://img.shields.io/github/v/release/reactive-systems/FairMon)
+
 FairMon is a graphical interface for fairness monitoring with [RTLola](https://rtlola.org).
 It provides an intuitive configuration interface for the monitor and enables visualization of its results at runtime.
 
@@ -15,7 +18,7 @@ It provides an intuitive configuration interface for the monitor and enables vis
 
 ## Running FairMon
 
-We provide [prebuild binaries](https://github.com/reactive-systems/rtlola-fairmon/releases) for running FairMon.
+We provide [prebuild binaries](https://github.com/reactive-systems/FairMon/releases) for running FairMon.
 We recommend downloading and running the `fairmon_*.AppImage` image:
 ```bash
 chmod +x fairmon_*.AppImage
@@ -78,6 +81,11 @@ The following two configurations should produce the same results:
 
 We provide the following specifications:
 
-1. `specs/example1.lola`: TODO!
-2. `specs/example2.lola`: TODO!
-3. `specs/example3.lola`: TODO!
+1. `specs/automation_analysis.lola`: Analyse the ratio of automatic vs manual decisions per platform.
+2. `specs/automation_per_language.lola`: Analyse the ratio of automatic vs manual decisions per language.
+3. `specs/communication_delay.lola`: Analyse the time delay for the moderation decision per platform.
+
+## Copyright
+
+Copyright (C) CISPA - Helmholtz Center for Information Security 2025-2026. \
+Authors: Frederik Scheerer, Tobias Wagenpfeil
