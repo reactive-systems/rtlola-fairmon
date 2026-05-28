@@ -2,6 +2,8 @@
 
 ---
 
+[![License](https://img.shields.io/crates/l/rtlola-frontend)](https://crates.io/crates/rtlola-frontend)
+
 FairMon is a graphical interface for fairness monitoring with [RTLola](https://rtlola.org).
 It provides an intuitive configuration interface for the monitor and enables visualization of its results at runtime.
 
@@ -81,3 +83,8 @@ We provide the following specifications:
 1. `specs/example1.lola`: TODO!
 2. `specs/example2.lola`: TODO!
 3. `specs/example3.lola`: TODO!
+
+## Copyright
+
+Copyright (C) CISPA - Helmholtz Center for Information Security 2025-2026. \
+Authors: Frederik Scheerer, Tobias Wagenpfeil
