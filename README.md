@@ -1,16 +1,28 @@
-# FairMon
+<img src="./fairmon_logo.png" width="400">
 
-FairMon is a graphical interface for fairness monitoring with RTLola.
+---
+
+FairMon is a graphical interface for fairness monitoring with [RTLola](https://rtlola.org).
 It provides an intuitive configuration interface for the monitor and enables visualization of its results at runtime.
-It is built on the following repositories:
+
+![Screenshot of the FairMon frontend](./fairmon_screenshot.png)
+
+<!-- It is built on the following repositories:
 
 - https://github.com/reactive-systems/rtlola-streamir
 - https://github.com/reactive-systems/RTLola-Frontend
-- https://github.com/reactive-systems/RTLola-Interpreter
+- https://github.com/reactive-systems/RTLola-Interpreter -->
 
-## Installation
+## Running FairMon
 
-**We are currently working on an easy to deploy binary for FairMon. Until then, you have to build it yourself from source.**
+We provide [prebuild binaries](https://github.com/reactive-systems/rtlola-fairmon/releases) for running FairMon.
+We recommend downloading and running the `fairmon_*.AppImage` image:
+```bash
+chmod +x fairmon_*.AppImage
+./fairmon_*.AppImage
+```
+
+## Building from Source
 
 FairMon is implemented using Rust and Tauri. It requires an installation of Rust and pnpm.
 
