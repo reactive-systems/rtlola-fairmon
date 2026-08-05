@@ -101,7 +101,7 @@ impl DSAEventSource {
                 }
             },
             "sort": [
-                { "_id": "asc" }
+                { "id": "asc" }
             ]
         });
 

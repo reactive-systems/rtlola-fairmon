@@ -56,28 +56,17 @@ Each section references a specification file, which should be copied into the Fa
 * **Data Source**: `CSV`
   * **Trace File**: Select `traces/compas.csv`
   * **Delay**: `No Delay`
-  * **Time Format**: `Relative Float`
+  * **Time Format**: `Absolute Rfc`
 
 ### 2. EU API
 
 If you obtain an API key, you can run the examples with arbitary configuration.
 However, we also provide a trace file that you can use without an API key.
-The following two configurations should produce the same results:
 
-* **Data Source**: `DSA API`
-* * **From**: TODO!
-* * **To**: TODO!
-* * **Page Size**: `50`
-* * **Require Decision**: CHECKED
-* * **Filter Language**: `English`, `German`
-* * **Filter Platform**: `TikTok`, `Facebook`, `Instagram`
-* * **API Key**: Insert you API key here
----
 * **Data Source**: `CSV`
   * **Trace File**: Select `traces/moderation.csv`
   * **Delay**: `No Delay`
-  * **Time Format**: `Absolute Rfc`
----
+  * **Time Format**: `Absolute Float`
 
 We provide the following specifications:
 
